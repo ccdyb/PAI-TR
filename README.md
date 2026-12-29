@@ -50,16 +50,16 @@ Built after watching open-source translation tools and browser extensions turn i
 
 [中文使用说明](PAI-TR-使用说明.md) · [Chrome 扩展](PAI-TR/extension/README.md) · [文档与样例](PAI-TR/README.md) · [PAI-R](PAI-R/README.md)
 
-## Windows quick start · 首次安装（两步即用）
+## Windows quick start · 首次安装
 
-Use Windows x64 and Chrome. Download and extract the release ZIP, then follow just **2 steps** (downloads happen once; translation runs offline forever after):
+Windows x64 · Chrome。下载项目 ZIP，右键选择“全部解压”，打开解压后的文件夹。首次安装需联网，CPU 引擎与默认模型共约 1.38 GB，NVIDIA 加速包另需约 657 MB。安装后可在本机离线翻译。
 
-1. **双击 [Setup-PAI-TR.cmd](Setup-PAI-TR.cmd) 一键部署**
-   自动检测 Python 3.12（缺失时可一键通过 `winget` 安装），下载并校验 **SHA-256** 的 `llama.cpp b13753` 与默认翻译模型 `Hy-MT3 1.8B Q4_K_M`（约 1.35 GB）；检测到 NVIDIA 显卡时可顺手启用 CUDA 加速；可选安装文本 PDF 依赖。完成后会自动把扩展路径复制到剪贴板，并可直接启动本地服务。
-2. **在 Chrome 添加插件（约 10 秒）**
-   打开 `chrome://extensions` → 打开右上角「开发者模式」→ 点「加载已解压的扩展程序」→ 直接 `Ctrl+V` 粘贴路径并确认。刷新任意英文或日文网页，点击右下角蓝色 **TR** 即可使用。用完双击 [Stop-PAI-TR.cmd](Stop-PAI-TR.cmd)。
+1. **双击 [Setup-PAI-TR.cmd](Setup-PAI-TR.cmd)**。若提示用 `winget` 安装 Python 3.12，安装后关闭窗口，再双击一次脚本。向导会下载引擎和默认模型并核对 SHA-256，也可选装 CUDA 和文本 PDF 支持。最后按回车启动服务，等窗口显示“就绪”并保持打开。
+2. **在 Chrome 添加扩展**。打开 `chrome://extensions`，启用“开发者模式”，点击“加载已解压的扩展程序”。在文件夹窗口按 `Ctrl+L`，再按 `Ctrl+V` 粘贴向导复制的路径，回车后点“选择文件夹”。也可手动选择项目内含 `manifest.json` 的 `PAI-TR/extension` 文件夹。刷新英文或日文网页，点击右下角的 **TR**。
 
-> 访问 [本机状态](http://127.0.0.1:18761/health) 可随时查看当前模型与运行设备（GPU / CPU）。
+以后双击 [Start-PAI-TR.cmd](Start-PAI-TR.cmd) 启动，用完双击 [Stop-PAI-TR.cmd](Stop-PAI-TR.cmd)。[本机状态](http://127.0.0.1:18761/health) 显示当前模型与运行设备（GPU / CPU）。更新已加载的扩展后，在扩展管理页点击“重新加载”，再刷新原网页。
+
+下载中断可重新运行安装程序。使用 curl 时会尝试续传，校验不符时会清理残留并完整重试一次。默认模型来自 Hugging Face，可用环境变量 `HF_ENDPOINT` 指定兼容下载站，或按下方说明手动放入模型文件再运行向导。
 
 <details>
 <summary>手动安装 / 高级选项（不跑一键脚本时展开）</summary>
@@ -84,6 +84,7 @@ PAI-TR/extension/manifest.json
 
 | 用途 | 准备与操作 |
 | --- | --- |
+| Gmail 网页版 | 打开邮件后点击 **TR**。展开折叠的邮件、显示引用或切换会话时，扩展会继续翻译新出现的正文，跳过回复编辑区。 |
 | DOCX、EPUB | 启动服务后把文件拖到 [Translate-Document.cmd](Translate-Document.cmd) 上。双击选文件需要 Tk。 |
 | 文本 PDF | 在项目根目录执行 `python -m pip install --target PAI-TR/documents/.packages -r PAI-TR/documents/requirements.txt`。扫描图像和画面内的硬字幕需要另行 OCR。 |
 | 已有字幕 | 在 YouTube、B 站或 Twitch 开启视频翻译，优先使用播放器可读的外语字幕。 |
@@ -101,16 +102,18 @@ The extension runs on HTTP(S) pages to display the TR button. Translations inser
 
 ![PAI-TR local benchmark KPIs: 0.25s first paragraph median GPU, 185ms 72-case median, 94.4% auto pass rate](docs/screenshots/07-benchmark-strip.png)
 
-Tested locally on Windows (RTX 5060 Laptop GPU, CUDA `llama.cpp` b13753, `-ngl 99`, 33/33 layers offloaded, temperature 0) across **72 quality test cases**, plus **18 independent holdout cases** (`h01`–`h18`) and **216 supervision review ratings** (over 100+ evaluated text items covering numbers, preserved identifiers, and negations).
+Tested locally on Windows (RTX 5060 Laptop GPU, CUDA `llama.cpp` b13753, `-ngl 99`, 33/33 layers offloaded on the default model, temperature 0). The automated pass rate covers **72 English and Japanese test cases**.
+
+图中的 18 条留出样例用于检查译文细节，单独记录了输出。默认模型在部分样例中误译时间边界或漏掉“仅”。216 条复核指 0.5.0 阶段的 216 对 A/B 盲评（共 432 票）。下表通过率仅按 72 题的自动检查计算。
 
 ### 1. Model speed & automated quality checks (72 cases)
 
-| 模型（Q4_K_M） | 72 题中位 | P95 | 自动通过率 | 自动未通过 | GPU 显存 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| **Hy-MT3 1.8B（默认）** | **185 ms** | **239 ms** | **94.4%** | **4 / 72** | ~7.2 GiB（含环境） |
-| HY-MT1.5 1.8B | 157 ms | 197 ms | 66.7% | 24 / 72 | ~7.1 GiB（含环境） |
-| Hy-MT2 1.8B | 128 ms | 178 ms | 79.2% | 15 / 72 | ~3.1 GiB |
-| Hy-MT3 7B（高质量候选） | 428 ms | 589 ms | 91.7% | 6 / 72 | ~7.1 GiB |
+| 模型（Q4_K_M） | 72 题中位 | P95 | 自动通过率 | 自动未通过 |
+| --- | ---: | ---: | ---: | ---: |
+| **Hy-MT3 1.8B（默认）** | **185 ms** | **239 ms** | **94.4%** | **4 / 72** |
+| HY-MT1.5 1.8B | 157 ms | 197 ms | 66.7% | 24 / 72 |
+| Hy-MT2 1.8B | 128 ms | 178 ms | 79.2% | 15 / 72 |
+| Hy-MT3 7B（高质量候选） | 428 ms | 589 ms | 91.7% | 6 / 72 |
 
 > 自动检查核对数字、保留标识符与指定否定词。`Hy-MT3 7B` 的 6 项未通过多为同义中文表达，但显存余量较小，因此默认仍为 `Hy-MT3 1.8B`。
 
@@ -135,6 +138,8 @@ python -B -X utf8 -m unittest discover -s PAI-TR/documents
 python -B -X utf8 PAI-TR/test_extension_asr.py
 ~~~
 
+已安装 Playwright 和 Chromium 的开发环境还可运行 `python scripts/test_gmail.py`。该测试在隔离浏览器中模拟邮件和本地服务响应，全程离线。
+
 另有隔离网页 28 项、控件 16 项、划词回显 40 项与真实模型联调 18 项回归全部通过。数据来自原开发环境测试，实际速度随硬件与文本长度变化。
 
 <details>
@@ -142,6 +147,8 @@ python -B -X utf8 PAI-TR/test_extension_asr.py
 
 ~~~text
 497db552506fef476baed254a461ad7c5d2979d437202d23b1ab2cb7b0887d59  llama-b13753-bin-win-cpu-x64.zip
+564f1c511ed94d4443b422e3132364a8a01cd5cd2c7a437f2a514778b93d1e65  llama-b13753-bin-win-cuda-13.5-x64.zip
+c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba  cudart-llama-bin-win-cuda-13.5-x64.zip
 bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942  Hy-MT3-1.8B-Q4_K_M.gguf
 ~~~
 </details>

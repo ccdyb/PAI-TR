@@ -3,6 +3,7 @@ __pycache__/
 *.log
 .env*
 .venv/
+.setup-tmp/
 *.zip
 *.gguf
 *.dll

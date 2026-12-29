@@ -15,10 +15,19 @@
   const layout = globalThis.__PAITR_LAYOUT__;
   const domains = globalThis.__PAITR_DOMAINS__;
 
+  const isGmail = location.hostname === 'mail.google.com';
+  const MAIL_BODY = '.a3s,.ii.gt';
+  const MAIL_BLOCK = 'div,p,td,th,li,blockquote,dd,dt,h1,h2,h3,h4,h5,h6,section,article,header,footer,'
+    + 'figcaption,caption,address,center,[role="paragraph"]';
+  function mailBody(el) {
+    return isGmail && el?.closest?.(MAIL_BODY);
+  }
+
   const POST_BODY_SELECTOR = 'blockquote.postMessage,.post .postMessage,.post .post-body,.postbody .content,'
     + '.message-body .bbWrapper,[itemprop="commentText"]';
   const CONTENT_SELECTOR = POST_BODY_SELECTOR + ',p,h1,h2,h3,h4,h5,h6,li,blockquote,dd,dt,figcaption,summary,td,th,caption,'
-    + '.gs_rs,.abstract,.abstract-content,[role="paragraph"],[role="heading"],[role="listitem"]';
+    + '.gs_rs,.abstract,.abstract-content,[role="paragraph"],[role="heading"],[role="listitem"]'
+    + (isGmail ? ',' + MAIL_BODY : '');
   const CONTROL_SELECTOR = 'button,[role="button"],[role="tab"],[role="menuitem"]';
   const UI_SELECTOR = CONTROL_SELECTOR + ',a,label,[role="link"]';
   const FORM_CONTROL_SELECTOR = 'input,select,textarea,[contenteditable]:not([contenteditable="false"]),'
@@ -403,9 +412,13 @@
   function isNoTranslateElement(el) {
     if (!el || !el.closest) return false;
     try {
-      if (el.closest(NO_TRANSLATE_SELECTOR)) return true;
+      // Gmail can disable browser translation on the application shell. Preserve
+      // exclusions in the message itself, including individual signatures and links.
+      const excluded = el.closest(NO_TRANSLATE_SELECTOR);
+      const body = mailBody(el);
+      if (excluded && (!body || body.contains(excluded) || !excluded.matches('.notranslate,[translate="no"]'))) return true;
       const tr = el.closest('[translate]');
-      if (tr && String(tr.getAttribute('translate') || '').trim().toLowerCase() === 'no') return true;
+      if (tr && (!body || body.contains(tr)) && String(tr.getAttribute('translate') || '').trim().toLowerCase() === 'no') return true;
     } catch (e) { /* ignore */ }
     return false;
   }
@@ -534,6 +547,7 @@
   }
   function isEligibleCandidate(el) {
     if (!el || el.nodeType !== 1 || isOwnElement(el)) return false;
+    if (mailBody(el)) return el.matches(MAIL_BLOCK) && !el.closest(CONTROL_SELECTOR);
     const isContent = matchesSelector(el, CONTENT_SELECTOR);
     const isControl = matchesSelector(el, CONTROL_SELECTOR);
     const isUi = matchesSelector(el, UI_SELECTOR);
@@ -567,6 +581,7 @@
     try { return !!(el && el.closest && el.closest(CHROME_SELECTOR)); } catch (e) { return false; }
   }
   function computeCompact(el, plainText) {
+    if (mailBody(el)) return false;
     if (matchesSelector(el, UI_SELECTOR) || isHeadingCandidate(el)) return true;
     try { if (el.closest && el.closest('article')) return false; } catch (e) { /* ignore */ }
     const text = String(plainText || '');
@@ -623,7 +638,7 @@
     });
     if (hasVersionLike) {
       if (allModelLike) return true;
-      if (tokens.length <= 6 && !/[.!?。！？](?:\s|$)/.test(t)
+      if (!mailBody(el) && tokens.length <= 6 && !/[.!?。！？](?:\s|$)/.test(t)
         && !tokens.some((tok) => PRODUCT_STOPWORDS.has(tok.toLowerCase()))) return true;
     }
     if (hasModelWord && hasNumber) {
@@ -639,6 +654,23 @@
       if (out.length >= MAX_CANDIDATES) { truncated = true; return; }
       out.push(el);
     };
+    // Discover messages independently of the inbox list and its scan limit.
+    // Each block owns its inline text; nested blocks get their own translation.
+    if (isGmail) {
+      const inside = mailBody(root);
+      const bodies = inside ? [root] : root.querySelectorAll(MAIL_BODY);
+      for (const body of bodies) {
+        if (!inside && body.matches('.ii.gt') && body.querySelector('.a3s')) continue;
+        if (inSkippedContext(body)) continue;
+        if (!body.getClientRects().length && getComputedStyle(body).display !== 'contents') continue;
+        if (body.matches(MAIL_BLOCK)) pushCandidate(body);
+        for (const block of body.querySelectorAll(MAIL_BLOCK)) {
+          if (truncated) break;
+          if (!inSkippedContext(block)) pushCandidate(block);
+        }
+      }
+      if (inside) return { list: out, truncated };
+    }
     const visitChildren = (el, insideContent) => {
       if (out.length >= MAX_CANDIDATES) { truncated = true; return; }
       const children = el.children;
@@ -651,7 +683,9 @@
       if (!el || el.nodeType !== 1) return;
       if (out.length >= MAX_CANDIDATES) { truncated = true; return; }
       if (isOwnElement(el)) return;
+      if (isGmail && el.matches(MAIL_BODY)) return;
       if (inSkippedContext(el)) return;
+      if (isGmail && getComputedStyle(el).display === 'none') return;
       if (matchesSelector(el, CONTENT_SELECTOR)) {
         pushCandidate(el);
         visitChildren(el, true);
@@ -712,6 +746,7 @@
 
   // ---------- extraction (never mutates the original DOM) ----------
   function extractText(el, opts) {
+    const mail = mailBody(el);
     const pieces = [];
     let curText = '';
     let lastWasSpace = true;
@@ -741,6 +776,7 @@
       const e = node;
       if (!isRoot) {
         if (isOwnElement(e)) return;
+        if (mail && e.matches(MAIL_BLOCK)) { addSpace(); return; }
         if (isSkippedElementContent(e)) return;
         if (isInlineToken(e)) {
           const orig = getTokenOriginal(e);
@@ -909,7 +945,7 @@
     rec.setAttribute('data-paitr-owned', '1');
     rec.setAttribute('lang', TARGET_LANG);
     if (item.compact) rec.setAttribute('aria-hidden', 'true');
-    if (!layout.place(item, rec)) return null;
+    if (!layout.place(item, rec, mailBody(item.el))) return null;
     records.add(rec);
     item.record = rec;
     return rec;
@@ -967,6 +1003,13 @@
       return;
     }
     const reattaching = !item.record || !item.record.isConnected;
+    // Gmail can redraw one message many times during a long session. Limit
+    // rapid removal loops, without counting unrelated redraws hours apart.
+    if (isGmail && reattaching && Date.now() - item.attachWindow > 1000) {
+      item.attachWindow = Date.now();
+      item.attachCount = 0;
+      item.holdRecord = false;
+    }
     if (item.holdRecord) return;
     if (reattaching && item.status === 'done' && item.attachCount && !noteRecordAttach(item)) {
       removeItemRecord(item);
@@ -1033,7 +1076,15 @@
       gen: 0
     };
   }
+  function releaseStaleRequest(item) {
+    // A slow response for a removed message must not block the next thread.
+    // The response handler rejects any request that is no longer state.active.
+    if (state.active?.item !== item) return;
+    clearTimeout(state.active.timer);
+    state.active = null;
+  }
   function resetItemContent(item, info) {
+    releaseStaleRequest(item);
     removeItemRecord(item);
     item.gen++;
     item.redundant = false;
@@ -1063,6 +1114,7 @@
     }
   }
   function removeItem(item) {
+    releaseStaleRequest(item);
     const idx = state.items.indexOf(item);
     if (idx >= 0) state.items.splice(idx, 1);
     elItems.delete(item.el);
@@ -1293,7 +1345,7 @@
       state.mode = 'error';
       if (!state.error) state.error = '有 ' + state.failed + ' 项翻译失败，可重试';
       state.errorCode = state.errorCode || 'translate';
-      stopFollowing();
+      if (!isGmail) stopFollowing();
     } else {
       state.mode = 'done';
       state.error = '';
@@ -1545,6 +1597,10 @@
         } else if (opts && opts.retryPaused && item.status === 'paused') {
           retryItem(item);
         } else if (item.status === 'done') {
+          if (opts?.retryErrors) {
+            item.holdRecord = false;
+            item.attachCount = 0;
+          }
           if (!item.record || !item.record.isConnected) completeRecord(item);
         } else if (item.status === 'error') {
           if (!item.record || !item.record.isConnected) ensureErrorRecord(item, item.error || '翻译失败');
@@ -1582,6 +1638,7 @@
     // A hidden node, emptied control, or nested code span can still own a
     // live record. Reconcile its owner even if fresh discovery would skip it.
     if (elItems.has(el)) return el;
+    if (mailBody(el)) return el.closest(MAIL_BLOCK);
     if (inSkippedContext(el)) {
       for (let cur = el.parentElement; cur && cur !== document.body; cur = cur.parentElement) {
         if (elItems.has(cur)) return cur;
@@ -1623,7 +1680,8 @@
   }
   function addCandidatesWithin(root) {
     if (!root || root.nodeType !== 1) return false;
-    if (isOwnElement(root) || inSkippedContext(root)) return false;
+    if (isOwnElement(root)) return false;
+    if (inSkippedContext(root) && !(isGmail && root.querySelector(MAIL_BODY))) return false;
     let subs = [];
     try { subs = collectCandidateElements(root).list; } catch (e) { subs = []; }
     if (!subs.length) return false;
@@ -1638,12 +1696,33 @@
     }
     return added;
   }
+  function followingPage() {
+    return state.follow && (state.mode === 'running' || state.mode === 'done' ||
+      (isGmail && state.mode === 'error' && state.failed > 0));
+  }
+  function removeQuotedTranslations(root) {
+    // Gmail may clone the rendered message into an editable reply. Only remove
+    // extension-owned copies, never the original quoted text or typed content.
+    const selector = 'span[data-paitr-owned="1"][data-paitr-kind]';
+    const copies = root.matches(selector) ? [root] : root.querySelectorAll(selector);
+    for (const copy of copies) {
+      if (!records.has(copy) && inEditable(copy)) copy.remove();
+    }
+  }
   function onMutations(mutations) {
-    if (!state.follow || (state.mode !== 'running' && state.mode !== 'done')) return;
+    if (!followingPage()) return;
     let touched = false;
     for (const m of mutations) {
       if (m.type === 'childList') {
         if (isOwnNode(m.target)) continue;
+        if (isGmail) {
+          for (const node of m.addedNodes) {
+            if (node.nodeType === 1 && !records.has(node)) removeQuotedTranslations(node);
+          }
+          for (const node of m.removedNodes) {
+            if (records.has(node) && !node.isConnected && addDirty(m.target)) touched = true;
+          }
+        }
         if ([...m.addedNodes, ...m.removedNodes].every(isOwnNode)) continue;
         const targetCand = candidateAncestorOf(m.target);
         let hasNonOwn = false;
@@ -1679,6 +1758,7 @@
       } else if (m.type === 'attributes') {
         const el = m.target;
         if (!el || el.nodeType !== 1 || isOwnNode(el)) continue;
+        if (isGmail && m.attributeName === 'contenteditable' && inEditable(el)) removeQuotedTranslations(el);
         let any = false;
         const cand = candidateAncestorOf(el);
         if (cand && addDirty(cand)) any = true;
@@ -1697,7 +1777,7 @@
     }
   }
   function processDirty() {
-    if (!state.follow || (state.mode !== 'running' && state.mode !== 'done')) {
+    if (!followingPage()) {
       dirty.clear();
       dirtyOverflow = false;
       cleanupNeeded = false;
@@ -1762,7 +1842,7 @@
     if (!changed) return;
     recount();
     updateSourceSummary();
-    if (state.mode === 'done') {
+    if (state.mode === 'done' || state.mode === 'error') {
       if (state.items.some((it) => it.status === 'pending')) {
         state.mode = 'running';
         state.error = '';
@@ -1770,6 +1850,11 @@
         updateStatus();
         schedulePump(0);
       } else {
+        if (!state.failed) {
+          state.mode = 'done';
+          state.error = '';
+          state.errorCode = '';
+        }
         updateStatus();
       }
     } else if (state.mode === 'running') {
@@ -1803,7 +1888,7 @@
         characterData: true,
         attributes: true,
         attributeFilter: ['hidden', 'style', 'lang', 'class', 'role', 'translate', 'aria-hidden',
-          'contenteditable', 'open', 'inert']
+          'contenteditable', 'open', 'inert', 'aria-expanded']
       });
     }
   }

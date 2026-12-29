@@ -575,7 +575,7 @@
     window.removeEventListener('scroll', onScroll, true);
   }
 
-  function place(item, rec) {
+  function place(item, rec, mailBody) {
     if (!item || !item.el || !rec || rec.nodeType !== 1) return false;
     const el = item.el;
     if (!el.isConnected || !el.parentNode) return false;
@@ -598,7 +598,8 @@
           }
         } else {
           if (rec.parentNode !== el) el.appendChild(rec);
-          fallbackUnsafe = true;
+          // A message inside nested flex/grid containers needs a visible translation.
+          fallbackUnsafe = !mailBody;
         }
       } else if (rec.parentNode !== el) {
         el.appendChild(rec);
