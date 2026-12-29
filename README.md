@@ -40,13 +40,23 @@ Built after watching open-source translation tools and browser extensions turn i
 
 [中文使用说明](PAI-TR-使用说明.md) · [Chrome 扩展](PAI-TR/extension/README.md) · [文档与样例](PAI-TR/README.md) · [PAI-R](PAI-R/README.md)
 
-## Windows quick start · 首次安装
+## Windows quick start · 首次安装（两步即用）
 
-Use Windows x64, Python 3.12 on PATH and Chrome. Download and extract the source ZIP. The CPU build and one model are required even if you plan to enable CUDA. Download them once, then translation runs offline.
+Use Windows x64 and Chrome. Download and extract the release ZIP, then follow just **2 steps** (downloads happen once; translation runs offline forever after):
+
+1. **双击 [Setup-PAI-TR.cmd](Setup-PAI-TR.cmd) 一键部署**
+   自动检测 Python 3.12（缺失时可一键通过 `winget` 安装），下载并校验 **SHA-256** 的 `llama.cpp b13753` 与默认翻译模型 `Hy-MT3 1.8B Q4_K_M`（约 1.35 GB）；检测到 NVIDIA 显卡时可顺手启用 CUDA 加速；可选安装文本 PDF 依赖。完成后会自动把扩展路径复制到剪贴板，并可直接启动本地服务。
+2. **在 Chrome 添加插件（约 10 秒）**
+   打开 `chrome://extensions` → 打开右上角「开发者模式」→ 点「加载已解压的扩展程序」→ 直接 `Ctrl+V` 粘贴路径并确认。刷新任意英文或日文网页，点击右下角蓝色 **TR** 即可使用。用完双击 [Stop-PAI-TR.cmd](Stop-PAI-TR.cmd)。
+
+> 访问 [本机状态](http://127.0.0.1:18761/health) 可随时查看当前模型与运行设备（GPU / CPU）。
+
+<details>
+<summary>手动安装 / 高级选项（不跑一键脚本时展开）</summary>
 
 1. 解压本项目。在 PowerShell 中运行 `python --version`，确认能调用 Python 3.12。
 2. 下载 [llama.cpp b13753 Windows x64 CPU](https://github.com/ggml-org/llama.cpp/releases/download/b13753/llama-b13753-bin-win-cpu-x64.zip)，将压缩包内的程序和 DLL 一起解压至 `PAI-R/llama/`。
-3. 从 [Tencent Hy-MT3 1.8B](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) 下载 [Q4_K_M 权重](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf)（约 1.35 GB），放入 `PAI-R/models/`。两个目录都可手动新建。确认文件路径如下。
+3. 从 [Tencent Hy-MT3 1.8B](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) 下载 [Q4_K_M 权重](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf)（约 1.35 GB），放入 `PAI-R/models/`。两个目录都可手动新建。确认文件路径如下：
 
 ~~~text
 Start-PAI-TR.cmd
@@ -55,10 +65,10 @@ PAI-R/models/Hy-MT3-1.8B-Q4_K_M.gguf
 PAI-TR/extension/manifest.json
 ~~~
 
-4. 双击 [Start-PAI-TR.cmd](Start-PAI-TR.cmd)，窗口显示“就绪”后保持打开。访问 [本机状态](http://127.0.0.1:18761/health) 可查看当前模型和设备。
-5. 在 Chrome 打开 `chrome://extensions`，启用开发者模式，点击“加载已解压的扩展程序”，选择 `PAI-TR/extension`。在普通网页上刷新后点 **TR**。用完双击 [Stop-PAI-TR.cmd](Stop-PAI-TR.cmd)。
+4. 双击 [Start-PAI-TR.cmd](Start-PAI-TR.cmd)，窗口显示“就绪”后保持打开。
+5. 在 Chrome 打开 `chrome://extensions`，启用开发者模式，点击“加载已解压的扩展程序”，选择 `PAI-TR/extension`。
 
-**Try it.** Run `Start-PAI-TR.cmd`, wait for the local service, then load `PAI-TR/extension` as an unpacked extension in Chrome developer mode. Refresh an English or Japanese page and click **TR**. Use `Stop-PAI-TR.cmd` to release the model.
+</details>
 
 ## Documents, video and acceleration · 可选功能
 
