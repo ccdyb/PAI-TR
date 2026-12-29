@@ -1,10 +1,37 @@
 # PAI-TR · 0.9.0-beta
 
-Read English and Japanese alongside Simplified Chinese in Chrome. PAI-TR translates pages, selected text, documents and video captions on your Windows PC. A small local model runs through the included PAI-R adapter.
+Built after watching open-source translation tools and browser extensions turn into closed-source, subscription-gated products. PAI-TR is a **local-first, zero-subscription** bilingual translator for Windows and Chrome—designed for lower latency, stronger terminology accuracy, and multi-scenario reading across **academic papers, entertainment/live streams (YouTube, Twitch, CS2), and daily news or forums**.
 
-在 Chrome 里读英文技术文档、日文新闻或论文时，点击蓝色 **TR**，译文会出现在原文旁。也可以单独翻译选中的句子、纠正专业术语，或将本地文档导出为双语 HTML。
+起因是我受够了不少原本开源的翻译工具和插件逐步转向闭源盈利订阅制，所以决定自己做一个**完全本地、免订阅**的翻译插件：在保持隐私与离线可用的同时，做到更低延迟、更准的术语保护，并覆盖**学术论文、娱乐与直播（YouTube / Twitch / CS2）、日常新闻与论坛**等多场景。
 
-![PAI-TR translating three AI continual learning arXiv papers with semantic terminology protection, local model info, YouTube/Twitch/CS2 adaptation, and annotated TR button guide](reading.png)
+![PAI-TR floating button guide](docs/screenshots/06-tr-button-guide.png)
+
+## Screenshots · 实测效果
+
+### 1. 学术论文双语阅读（arXiv · Hippocam）
+侧栏目录与摘要同步双语翻译，底部显示实时翻译进度。
+
+![arXiv Hippocam paper bilingual translation](docs/screenshots/01-paper-hippocam.png)
+
+### 2. YouTube 视频双语字幕
+支持自定义背景透明度（100% 仅保留文字阴影）、自由拖动并记住位置、切换双语/仅译文，本地 GPU 推理首段中位耗时 0.25s。
+
+![YouTube video bilingual captions with transparent background](docs/screenshots/02-youtube-captions.jpg)
+
+### 3. CS2 直播实时翻译
+自动识别 CS2 语境，保留 `kyousuke` 等强队选手 ID 与战术术语，并自动避让下方选手栏（预留约 22% 高度）。
+
+![CS2 live match translation avoiding player HUD](docs/screenshots/03-cs2-live.jpg)
+
+### 4. Twitch 直播 · xQc（无字幕本地 ASR）
+即使是没有内嵌字幕的高语速/重口音直播流，也能通过本地 ASR 识别并实时翻译成中文。
+
+![Twitch xQc live stream ASR and bilingual translation](docs/screenshots/04-twitch-xqc.jpg)
+
+### 5. 4chan 多栏论坛浏览
+密集短语与多栏板块逐项对照翻译。
+
+![4chan boards multi-column bilingual translation](docs/screenshots/05-4chan-boards.png)
 
 [中文使用说明](PAI-TR-使用说明.md) · [Chrome 扩展](PAI-TR/extension/README.md) · [文档与样例](PAI-TR/README.md) · [PAI-R](PAI-R/README.md)
 
@@ -45,7 +72,32 @@ The extension runs on HTTP(S) pages to display the TR button. Translations inser
 
 术语表、浮钮和字幕偏好保存在本机。通用术语表同步到 `PAI-R/data/glossary.txt`，导出的 HTML 包含原文和译文。扩展的语音识别只处理当前播放内容，标签页采集可能包括其中的其他声音。翻译目标固定为简体中文。多栏论文、公式、数字和否定句建议对照原文阅读。
 
-## Verification · 验证
+## Benchmarks & accuracy · 低延迟与准确度实测
+
+Tested locally on Windows (RTX 5060 Laptop GPU, CUDA `llama.cpp` b13753, `-ngl 99`, 33/33 layers offloaded, temperature 0) across **72 quality test cases**, plus **18 independent holdout cases** (`h01`–`h18`) and **216 supervision review ratings** (over 100+ evaluated text items covering numbers, preserved identifiers, and negations).
+
+### 1. Model speed & automated quality checks (72 cases)
+
+| 模型（Q4_K_M） | 72 题中位 | P95 | 自动通过率 | 自动未通过 | GPU 显存 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Hy-MT3 1.8B（默认）** | **185 ms** | **239 ms** | **94.4%** | **4 / 72** | ~7.2 GiB（含环境） |
+| HY-MT1.5 1.8B | 157 ms | 197 ms | 66.7% | 24 / 72 | ~7.1 GiB（含环境） |
+| Hy-MT2 1.8B | 128 ms | 178 ms | 79.2% | 15 / 72 | ~3.1 GiB |
+| Hy-MT3 7B（高质量候选） | 428 ms | 589 ms | 91.7% | 6 / 72 | ~7.1 GiB |
+
+> 自动检查核对数字、保留标识符与指定否定词。`Hy-MT3 7B` 的 6 项未通过多为同义中文表达，但显存余量较小，因此默认仍为 `Hy-MT3 1.8B`。
+
+### 2. End-to-end reading & selection latency (Hy-MT3 1.8B, 5-round warm median)
+
+| 场景 | RTX 5060 Laptop GPU | CPU | 提升 |
+| --- | ---: | ---: | ---: |
+| 视野首段 | **0.25 s** | 1.27 s | ~5.1× |
+| 视野四段 | **0.75 s** | 3.72 s | ~5.0× |
+| 全页 12 段 | **2.29 s** | 11.48 s | ~5.0× |
+| `/v1/translate`（72 题中位） | **159 ms** | 852 ms | ~5.4× |
+| 划词样本（英 / 日悬停） | **188 ms / 625 ms** | 406 ms / 797 ms | 1.3–2.2× |
+
+## Verification · 离线回归
 
 From the repository root, run the offline checks with Python 3.12.
 
@@ -56,7 +108,7 @@ python -B -X utf8 -m unittest discover -s PAI-TR/documents
 python -B -X utf8 PAI-TR/test_extension_asr.py
 ~~~
 
-在已预热的同一台 Windows 笔记本上，Hy-MT3 1.8B 翻译测试页首个可见段落的中位耗时为 CPU 1.27 秒、RTX 5060 Laptop GPU 0.25 秒。全页 12 段分别为 11.48 秒和 2.29 秒。数据来自原开发环境各 5 轮测试，实际速度随硬件与文本长度变化。
+另有隔离网页 28 项、控件 16 项、划词回显 40 项与真实模型联调 18 项回归全部通过。数据来自原开发环境测试，实际速度随硬件与文本长度变化。
 
 <details>
 <summary>SHA-256 · 可用 PowerShell 的 Get-FileHash 核对首次下载</summary>
