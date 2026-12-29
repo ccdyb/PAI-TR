@@ -8,32 +8,42 @@ Built after watching open-source translation tools and browser extensions turn i
 
 ## Screenshots · 实测效果
 
-### 1. 学术论文双语阅读（arXiv · Hippocam）
-侧栏目录与摘要同步双语翻译，底部显示实时翻译进度。
+### 1. 学术论文正文与图表翻译（arXiv · Hippocam 引言与 Figure 1）
+长段落双语对照、保留文献引用与图表原貌，并同步翻译图注；底部实时显示进度（`163/494`），右侧可见 **TR** 浮钮。
 
-![arXiv Hippocam paper bilingual translation](docs/screenshots/01-paper-hippocam.png)
+![arXiv Hippocam introduction and Figure 1 bilingual translation](docs/screenshots/01-paper-intro-fig.png)
 
-### 2. YouTube 视频双语字幕
+### 2. arXiv 论文摘要页与侧栏全元素翻译（MUSE-Autoskill）
+标题、摘要、Subjects、Cite as、右侧 `Access Paper` 侧栏全部同步对照，可直接快速筛选论文。
+
+![arXiv MUSE-Autoskill abstract page bilingual translation](docs/screenshots/09-arxiv-muse-abstract.jpg)
+
+### 3. arXiv 学科分类目录（Physics 物理学）
+多层级分类列表与链接说明逐项对照，保留原有 `new / recent / search` 跳转。
+
+![arXiv Physics category index bilingual translation](docs/screenshots/10-arxiv-physics-index.jpg)
+
+### 4. YouTube 视频双语字幕
 支持自定义背景透明度（100% 仅保留文字阴影）、自由拖动并记住位置、切换双语/仅译文，本地 GPU 推理首段中位耗时 0.25s。
 
 ![YouTube video bilingual captions with transparent background](docs/screenshots/02-youtube-captions.jpg)
 
-### 3. CS2 直播实时翻译
+### 5. CS2 直播实时翻译
 自动识别 CS2 语境，保留 `kyousuke` 等强队选手 ID 与战术术语，并自动避让下方选手栏（预留约 22% 高度）。
 
 ![CS2 live match translation avoiding player HUD](docs/screenshots/03-cs2-live.jpg)
 
-### 4. Twitch 直播 · xQc（无字幕本地 ASR）
+### 6. Twitch 直播 · xQc（无字幕本地 ASR）
 即使是没有内嵌字幕的高语速/重口音直播流，也能通过本地 ASR 识别并实时翻译成中文。
 
 ![Twitch xQc live stream ASR and bilingual translation](docs/screenshots/04-twitch-xqc.jpg)
 
-### 5. 4chan 多栏论坛浏览
+### 7. 4chan 多栏论坛浏览
 密集短语与多栏板块逐项对照翻译。
 
 ![4chan boards multi-column bilingual translation](docs/screenshots/05-4chan-boards.png)
 
-### 6. 多人彩色字幕保留（YouTube · Dream 示例）
+### 8. 多人彩色字幕保留（YouTube · Dream 示例）
 像 Dream 这类多人说话的彩色字幕，会按原字幕窗口和行位置**保留每个人的颜色**并生成对应的彩色中文译文，同时可以看到视频下方原生的蓝色 **TR 视频翻译** 开关（注：此类头部频道通常已有官方人工翻译，这里主要用于演示多色多行字幕的双语适配效果）。
 
 ![Dream Minecraft Manhunt colored bilingual captions with TR toggle](docs/screenshots/08-dream-color-captions.jpg)
