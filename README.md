@@ -4,7 +4,7 @@ Read English and Japanese alongside Simplified Chinese in Chrome. PAI-TR transla
 
 在 Chrome 里读英文技术文档、日文新闻或论文时，点击蓝色 **TR**，译文会出现在原文旁。也可以单独翻译选中的句子、纠正专业术语，或将本地文档导出为双语 HTML。
 
-![Research notes with Chinese translations below each paragraph and the TR menu open](reading.png)
+![PAI-TR translating three AI continual learning arXiv papers with semantic terminology protection, local model info, YouTube/Twitch/CS2 adaptation, and annotated TR button guide](reading.png)
 
 [中文使用说明](PAI-TR-使用说明.md) · [Chrome 扩展](PAI-TR/extension/README.md) · [文档与样例](PAI-TR/README.md) · [PAI-R](PAI-R/README.md)
 
