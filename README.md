@@ -74,6 +74,8 @@ The extension runs on HTTP(S) pages to display the TR button. Translations inser
 
 ## Benchmarks & accuracy · 低延迟与准确度实测
 
+![PAI-TR local benchmark KPIs: 0.25s first paragraph median GPU, 185ms 72-case median, 94.4% auto pass rate](docs/screenshots/07-benchmark-strip.png)
+
 Tested locally on Windows (RTX 5060 Laptop GPU, CUDA `llama.cpp` b13753, `-ngl 99`, 33/33 layers offloaded, temperature 0) across **72 quality test cases**, plus **18 independent holdout cases** (`h01`–`h18`) and **216 supervision review ratings** (over 100+ evaluated text items covering numbers, preserved identifiers, and negations).
 
 ### 1. Model speed & automated quality checks (72 cases)
