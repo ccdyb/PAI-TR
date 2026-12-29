@@ -33,6 +33,11 @@ Built after watching open-source translation tools and browser extensions turn i
 
 ![4chan boards multi-column bilingual translation](docs/screenshots/05-4chan-boards.png)
 
+### 6. 多人彩色字幕保留（YouTube · Dream 示例）
+像 Dream 这类多人说话的彩色字幕，会按原字幕窗口和行位置**保留每个人的颜色**并生成对应的彩色中文译文，同时可以看到视频下方原生的蓝色 **TR 视频翻译** 开关（注：此类头部频道通常已有官方人工翻译，这里主要用于演示多色多行字幕的双语适配效果）。
+
+![Dream Minecraft Manhunt colored bilingual captions with TR toggle](docs/screenshots/08-dream-color-captions.jpg)
+
 [中文使用说明](PAI-TR-使用说明.md) · [Chrome 扩展](PAI-TR/extension/README.md) · [文档与样例](PAI-TR/README.md) · [PAI-R](PAI-R/README.md)
 
 ## Windows quick start · 首次安装
