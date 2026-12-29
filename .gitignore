@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.log
+.env*
+.venv/
+*.zip
+*.gguf
+*.dll
+*.exe
+*.双语.html
+report.json
+PAI-R/data/
+PAI-R/models/
+PAI-R/llama/
+PAI-R/llama-cuda/
+PAI-R/asr/
+PAI-TR/documents/.packages/

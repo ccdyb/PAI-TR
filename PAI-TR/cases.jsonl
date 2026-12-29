@@ -1,0 +1,12 @@
+{"id": "en-web-01", "domain": "web", "source": "en", "text": "Click the login button to continue.", "reference": "点击登录按钮以继续。"}
+{"id": "en-web-02", "domain": "web", "source": "en", "text": "This page does not support dark mode.", "reference": "此页面不支持深色模式。"}
+{"id": "en-academic-01", "domain": "academic", "source": "en", "text": "The model achieves 92.5% accuracy on the benchmark.", "reference": "该模型在基准测试上达到92.5%的准确率。"}
+{"id": "en-academic-02", "domain": "academic", "source": "en", "text": "The results were not statistically significant.", "reference": "结果在统计上不显著。"}
+{"id": "en-news-01", "domain": "news", "source": "en", "text": "Prices rose by 3 percent last month.", "reference": "上个月价格上涨了3%。"}
+{"id": "en-news-02", "domain": "news", "source": "en", "text": "The company denied the allegations.", "reference": "该公司否认了这些指控。"}
+{"id": "ja-web-01", "domain": "web", "source": "ja", "text": "ログインボタンをクリックしてください。", "reference": "请点击登录按钮。"}
+{"id": "ja-web-02", "domain": "web", "source": "ja", "text": "このページにはダークモードはありません。", "reference": "此页面没有深色模式。"}
+{"id": "ja-academic-01", "domain": "academic", "source": "ja", "text": "このモデルの精度は92.5%です。", "reference": "该模型的准确率为92.5%。"}
+{"id": "ja-academic-02", "domain": "academic", "source": "ja", "text": "結果は統計的に有意ではなかった。", "reference": "结果在统计上不显著。"}
+{"id": "ja-news-01", "domain": "news", "source": "ja", "text": "先月、物価は3%上昇した。", "reference": "上个月物价上涨了3%。"}
+{"id": "ja-news-02", "domain": "news", "source": "ja", "text": "政府は計画を否定していない。", "reference": "政府并未否认该计划。"}

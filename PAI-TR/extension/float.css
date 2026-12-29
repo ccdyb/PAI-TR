@@ -1,0 +1,36 @@
+/* Keep the original cues measurable while the bilingual layer displays them. */
+[data-paitr-caption-source] {
+  opacity: 0 !important;
+  transition: none !important;
+  pointer-events: none !important;
+}
+
+video[data-paitr-cue-source]::cue {
+  color: transparent !important;
+  background: transparent !important;
+  text-shadow: none !important;
+}
+
+#paitr-float-host {
+  all: initial;
+  position: fixed;
+  left: auto;
+  top: auto;
+  right: 18px;
+  bottom: 88px;
+  z-index: 2147483646;
+  width: 320px;
+  height: 280px;
+  display: block;
+  pointer-events: none;
+}
+
+/* YouTube can fullscreen the document, leaving the extension inside it. */
+:root:fullscreen #paitr-float-host,
+:root:has(:fullscreen, .html5-video-player.ytp-fullscreen, ytd-watch-flexy[fullscreen]) #paitr-float-host {
+  display: none !important;
+}
+
+@media (display-mode: fullscreen) {
+  #paitr-float-host { display: none !important; }
+}

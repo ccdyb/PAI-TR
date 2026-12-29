@@ -1,0 +1,270 @@
+:root {
+  color-scheme: light;
+  --bg: #f3f7fa;
+  --card: #ffffff;
+  --text: #1f2d3d;
+  --muted: #516675;
+  --line: #d6e0e5;
+  --accent: #002FA7;
+  --accent-hover: #002688;
+  --accent-soft: #e8eefc;
+  --ok: #1d6b45;
+  --ok-bg: #eaf8f0;
+  --error: #b42318;
+  --error-bg: #fdf1f0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--bg);
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.page {
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 36px 20px 52px;
+}
+
+.page-header {
+  margin-bottom: 22px;
+}
+
+h1 {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 22px 24px;
+  box-shadow: 0 4px 18px rgba(42, 92, 140, 0.05);
+}
+
+.card + .card {
+  margin-top: 18px;
+}
+
+.card h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.card-head {
+  margin-bottom: 16px;
+}
+
+#scope {
+  padding: 7px 12px;
+  margin-bottom: 12px;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: ui-monospace, Consolas, "Cascadia Mono", monospace;
+  font-size: 0.92em;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 246px;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  outline: none;
+  resize: vertical;
+  color: var(--text);
+  background: var(--card);
+  font-family: ui-monospace, Consolas, "Cascadia Mono", "Microsoft YaHei", monospace;
+  font-size: 14px;
+  line-height: 1.75;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+textarea::placeholder {
+  color: var(--muted);
+}
+
+textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(63, 132, 198, 0.14);
+}
+
+.meta-row {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 24px;
+  padding-top: 6px;
+}
+
+.counter {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.counter.over {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.btn {
+  min-width: 116px;
+  padding: 9px 18px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn:focus-visible {
+  outline: 3px solid rgba(63, 132, 198, 0.28);
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+
+.btn.primary {
+  color: #ffffff;
+  background: var(--accent);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn.secondary {
+  color: var(--text);
+  background: var(--card);
+  border-color: var(--line);
+}
+
+.btn.secondary:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: #b6d1e9;
+}
+
+.message {
+  margin-top: 14px;
+  min-height: 22px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.message.ok {
+  padding: 8px 11px;
+  border: 1px solid #c5e8d4;
+  border-radius: 7px;
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+
+.message.error {
+  padding: 8px 11px;
+  border: 1px solid #f3c9c5;
+  border-radius: 7px;
+  color: var(--error);
+  background: var(--error-bg);
+}
+
+.notes ul {
+  margin: 0;
+  padding-left: 21px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.notes li + li {
+  margin-top: 5px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #16212a;
+    --card: #1f303b;
+    --text: #f0f5fa;
+    --muted: #b2c4d1;
+    --line: #435969;
+    --accent: #8eafff;
+    --accent-hover: #a8c0ff;
+    --accent-soft: #1a2748;
+    --ok: #a8eecc;
+    --ok-bg: #183f37;
+    --error: #ffb897;
+    --error-bg: #422d25;
+  }
+  .btn.primary { color: #11364a }
+  .message.ok, .message.error { border-color: var(--line) }
+}
+
+@media (max-width: 600px) {
+  .page {
+    padding: 24px 14px 36px;
+  }
+
+  .card {
+    padding: 18px 16px;
+  }
+
+  textarea {
+    min-height: 260px;
+  }
+}

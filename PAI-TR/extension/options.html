@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PAI-TR 设置</title>
+  <link rel="stylesheet" href="options.css">
+  <script src="domains.js" defer></script>
+  <script src="options.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <h1>PAI-TR 术语表</h1>
+      <p class="subtitle">同一个词可以在不同领域使用不同译法。保存后请重新翻译网页，视频字幕会自动更新。</p>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <label class="field-label" for="scope">适用范围</label>
+        <select id="scope"><option value="">所有领域与文档</option></select>
+        <p class="hint">每行填写一组 <code>原词 = 简中译法</code>，可一次粘贴多行。留空保存即可停用。</p>
+      </div>
+
+      <label class="field-label" for="glossary">术语条目</label>
+      <textarea id="glossary" spellcheck="false" autocomplete="off"
+        placeholder="例如：&#10;API = 应用程序接口&#10;machine learning = 机器学习&#10;人工知能 = 人工智能"></textarea>
+
+      <div class="meta-row">
+        <span id="counter" class="counter" aria-live="polite"></span>
+      </div>
+
+      <div class="actions">
+        <button id="save" class="btn primary" type="button">保存术语表</button>
+        <button id="clear" class="btn secondary" type="button">清空术语表</button>
+      </div>
+
+      <div id="message" class="message" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card notes">
+      <h2>匹配与保存</h2>
+      <ul>
+        <li>同一原词优先采用当前领域的译法，其次是通用术语，最后是内置译法。</li>
+        <li>分领域术语只保存在本机浏览器，适用于网页、划词和视频。通用术语会同步到本机服务，供文档翻译共用。</li>
+        <li>英文按完整单词匹配，忽略大小写，较长的词组优先。日文可以匹配相连的文字。</li>
+        <li>行内代码和公式会单独处理。若译文缺少术语或标识符，扩展会保留原文并提示重试。</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PAI-TR 双语阅读</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="panel">
+    <header>
+      <span class="mark" aria-hidden="true">TR</span>
+      <h1>PAI-TR</h1>
+      <button type="button" id="connection" class="connection" title="重新检查本机服务" aria-live="polite">连接中</button>
+    </header>
+    <div class="languages">
+      <select id="lang" aria-label="原文语言">
+        <option value="auto" selected>自动识别</option>
+        <option value="en">英语</option>
+        <option value="ja">日语</option>
+      </select>
+      <span aria-hidden="true">→</span><strong>简体中文</strong>
+    </div>
+    <div class="quick-row">
+      <label class="check" for="quick">
+        <input type="checkbox" id="quick" role="switch" aria-describedby="quick-hint" disabled>
+        <span class="check-label">本页划词翻译</span>
+      </label>
+      <span id="quick-hint" class="hint">选中文字点“译”，或按住 Alt 悬停</span>
+    </div>
+    <div class="actions">
+      <button id="translate" class="primary" type="button">翻译此页</button>
+      <button id="stop" type="button" hidden>暂停</button>
+      <button id="clear" type="button">清除译文</button>
+    </div>
+    <section id="status" class="status" aria-live="polite">
+      <div id="status-text">点击“翻译此页”开始。</div>
+      <progress id="meter" hidden aria-label="翻译进度"></progress>
+      <div id="progress" class="progress"></div>
+      <div id="scope" class="scope"></div>
+    </section>
+    <div id="error-box" class="error" role="alert" hidden>
+      <div id="error-text"></div>
+      <button id="retry" type="button" hidden>重试</button>
+    </div>
+    <section class="engine" aria-labelledby="model-title">
+      <div class="row">
+        <label for="model" id="model-title">本机模型</label>
+        <button type="button" class="link" id="glossary">编辑术语表 ↗</button>
+      </div>
+      <div class="row">
+        <select id="model" aria-describedby="model-note" disabled>
+          <option value="Hy-MT3-1.8B-Q4_K_M">Hy-MT3 · 1.8B（默认）</option>
+          <option value="HY-MT1.5-1.8B-Q4_K_M">HY-MT1.5 · 1.8B（回退）</option>
+        </select>
+        <button type="button" id="switch" disabled>切换</button>
+      </div>
+      <p id="model-note" class="hint" aria-live="polite">正在检查 PAI-R…</p>
+    </section>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
