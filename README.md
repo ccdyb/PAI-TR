@@ -34,7 +34,7 @@ Built after watching open-source translation tools and browser extensions turn i
 ![CS2 live match translation avoiding player HUD](docs/screenshots/03-cs2-live.jpg)
 
 ### 6. Twitch 直播 · xQc（无字幕本地 ASR）
-即使是没有内嵌字幕的高语速/重口音直播流，也能通过本地 ASR 识别并实时翻译成中文。
+即使是没有内嵌字幕的高语速/重口音直播流（哥布林小语种），也能通过本地 ASR 识别并实时翻译成中文。
 
 ![Twitch xQc live stream ASR and bilingual translation](docs/screenshots/04-twitch-xqc.jpg)
 
