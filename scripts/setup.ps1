@@ -132,7 +132,7 @@ function Get-PythonVersion {
     }
 }
 
-Write-Host "PAI-TR v0.9.0-beta 一键部署向导" -ForegroundColor White
+Write-Host "PAI-TR v0.9.1-beta 一键部署向导" -ForegroundColor White
 Write-Host "项目目录: $Root" -ForegroundColor Gray
 
 Write-Step "1/5 检查 Python 3.12"

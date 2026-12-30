@@ -1,4 +1,4 @@
-# PAI-TR 0.9.0-beta
+# PAI-TR 0.9.1-beta
 
 [安装](../README.md) · [使用说明](../PAI-TR-使用说明.md) · [Chrome 扩展](extension/README.md)
 
