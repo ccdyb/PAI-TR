@@ -152,3 +152,7 @@ c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba  cudart-llama-b
 bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942  Hy-MT3-1.8B-Q4_K_M.gguf
 ~~~
 </details>
+
+## Acknowledgments · 鸣谢
+
+在开发 PAI-TR 的过程中，[@cipangengfu](https://github.com/cipangengfu) 和 [@chengxixian](https://github.com/chengxixian) 给了我很多鼓励。谢谢你们！
