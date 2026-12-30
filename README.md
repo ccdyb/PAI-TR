@@ -156,3 +156,13 @@ bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942  Hy-MT3-1.8B-Q4
 ## Acknowledgments · 鸣谢
 
 在开发 PAI-TR 的过程中，[@cipangengfu](https://github.com/cipangengfu) 和 [@chengxixian](https://github.com/chengxixian) 给了我很多鼓励。谢谢你们！
+
+## License · 开源许可
+
+本项目采用 [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0-only）开源许可证。
+
+你可以自由使用、学习、修改和分享本项目。商业使用同样受到允许，但须遵守 AGPLv3 的相关规定，包括分发修改版本及通过网络向用户提供修改版程序服务时的源码提供义务。
+
+**我希望每一个从开源中受益的人，也能让后来的人享受到同样的自由。**
+
+Copyright © 2026 ccdyb
