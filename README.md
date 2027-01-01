@@ -1,4 +1,4 @@
-# PAI-TR · 0.9.1-beta
+# PAI-TR · 0.9.2-beta
 
 Built after watching open-source translation tools and browser extensions turn into closed-source, subscription-gated products. PAI-TR is a **local-first, zero-subscription** bilingual translator for Windows and Chrome—designed for lower latency, stronger terminology accuracy, and multi-scenario reading across **academic papers, entertainment/live streams (YouTube, Twitch, CS2), and daily news or forums**.
 
@@ -52,7 +52,7 @@ Built after watching open-source translation tools and browser extensions turn i
 
 ## Windows quick start · 首次安装
 
-Windows x64 · Chrome。下载 [PAI-TR v0.9.1-beta 安装包（ZIP）](https://github.com/ccdyb/PAI-TR/releases/download/v0.9.1-beta/PAI-TR-v0.9.1-beta.zip)，右键选择“全部解压”，打开解压后的文件夹。首次安装需联网，CPU 引擎与默认模型共约 1.38 GB，NVIDIA 加速包另需约 657 MB。安装后可在本机离线翻译。
+Windows x64 · Chrome。下载 [PAI-TR v0.9.2-beta 安装包（ZIP）](https://github.com/ccdyb/PAI-TR/releases/download/v0.9.2-beta/PAI-TR-v0.9.2-beta.zip)，右键选择“全部解压”，打开解压后的文件夹。首次安装需联网，CPU 引擎与默认模型共约 1.38 GB，NVIDIA 加速包另需约 657 MB。安装后可在本机离线翻译。
 
 1. **双击 [Setup-PAI-TR.cmd](Setup-PAI-TR.cmd)**。若提示用 `winget` 安装 Python 3.12，安装后关闭窗口，再双击一次脚本。向导会下载引擎和默认模型并核对 SHA-256，也可选装 CUDA 和文本 PDF 支持。最后按回车启动服务，等窗口显示“就绪”并保持打开。
 2. **在 Chrome 添加扩展**。打开 `chrome://extensions`，启用“开发者模式”，点击“加载已解压的扩展程序”。在文件夹窗口按 `Ctrl+L`，再按 `Ctrl+V` 粘贴向导复制的路径，回车后点“选择文件夹”。也可手动选择项目内含 `manifest.json` 的 `PAI-TR/extension` 文件夹。刷新英文或日文网页，点击右下角的 **TR**。
