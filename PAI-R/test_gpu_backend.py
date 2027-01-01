@@ -44,6 +44,15 @@ GPU_LOG = """\
 0.01.532.337 I srv  server_run_i: model loaded
 """
 
+VULKAN_LOG = """\
+0.00.090.100 I ggml_vulkan: Found 1 Vulkan devices:
+0.00.110.200 I   Vulkan0: AMD Radeon RX 7800 XT | uma: 0 | fp16: 1
+0.00.212.345 I llama_prepare_model_devices: using device Vulkan0 (AMD Radeon RX 7800 XT) - 15000 MiB free
+0.00.903.534 I load_tensors: offloaded 33/33 layers to GPU
+0.00.903.538 I load_tensors:     Vulkan0 model buffer size =  1281.11 MiB
+0.01.532.337 I srv  server_run_i: model loaded
+"""
+
 CPU_LOG = """\
 0.00.107.134 I   Device 0: NVIDIA GeForce RTX 5060 Laptop GPU, compute capability 12.0, VMM: yes, VRAM: 8150 MiB
 0.00.200.000 I llama_model_loader: loaded meta data
@@ -146,6 +155,7 @@ class BuildArgsTests(unittest.TestCase):
 class LogDetectionTests(unittest.TestCase):
     def test_gpu_log_detected(self):
         self.assertTrue(gpu_loaded_from_log(GPU_LOG))
+        self.assertTrue(gpu_loaded_from_log(VULKAN_LOG))
 
     def test_cpu_log_not_detected(self):
         self.assertFalse(gpu_loaded_from_log(CPU_LOG))
@@ -157,7 +167,7 @@ class LogDetectionTests(unittest.TestCase):
 
 class EnvFlagTests(unittest.TestCase):
     def test_force_cpu_values(self):
-        for value in (None, "", "0", "false", "no", "off", "gpu", "auto", "cuda"):
+        for value in (None, "", "0", "false", "no", "off", "gpu", "auto", "cuda", "vulkan"):
             self.assertFalse(parse_force_cpu_flag(value), value)
         for value in ("1", "true", "TRUE", "yes", "on", "cpu", "CPU"):
             self.assertTrue(parse_force_cpu_flag(value), value)
@@ -364,6 +374,44 @@ class BackendSelectionTests(FakeBackendFixture):
         self.assertEqual(health["device"], "cpu")
         self.assertEqual(self._norm(health["llama_exe"]), self._norm(self.cpu_exe))
 
+    def test_vulkan_only_backend_used_when_cuda_missing(self):
+        vk_dir = self.base / "llama-vulkan"
+        vk_dir.mkdir()
+        vk_exe = vk_dir / "llama-server.exe"
+        shutil.copyfile(self.cpu_exe, vk_exe)
+        with mock.patch.dict(
+            os.environ,
+            {"PAI_TEST_GPU_EXE": str(vk_exe), "PAI_TEST_GPU_LOG": VULKAN_LOG},
+        ):
+            manager = self._make_manager(
+                gpu_llama_exe=str(self.base / "missing" / "llama-server.exe"),
+                vulkan_llama_exe=str(vk_exe),
+            )
+            manager.vulkan_check = lambda: True
+            self.assertEqual(manager.backend_order(), [GPU_BACKEND, CPU_BACKEND])
+            health = manager.start(DEFAULT_MODEL)
+            self.assertEqual(health["device"], "gpu")
+            self.assertEqual(health["gpu_backend"], "vulkan")
+            self.assertEqual(self._norm(health["llama_exe"]), self._norm(vk_exe))
+
+    def test_cuda_failure_falls_back_to_vulkan_before_cpu(self):
+        vk_dir = self.base / "llama-vulkan"
+        vk_dir.mkdir()
+        vk_exe = vk_dir / "llama-server.exe"
+        shutil.copyfile(self.cpu_exe, vk_exe)
+        with mock.patch.dict(
+            os.environ,
+            {"PAI_TEST_GPU_EXE": str(vk_exe), "PAI_TEST_GPU_LOG": VULKAN_LOG},
+        ):
+            manager = self._make_manager(vulkan_llama_exe=str(vk_exe))
+            manager.gpu_check = lambda: False
+            manager.vulkan_check = lambda: True
+            health = manager.start(DEFAULT_MODEL)
+            self.assertEqual(health["device"], "gpu")
+            self.assertEqual(health["gpu_backend"], "vulkan")
+            self.assertEqual(self._norm(health["llama_exe"]), self._norm(vk_exe))
+            self.assertIsNone(manager.last_gpu_error)
+
 
 class LauncherFlagTests(unittest.TestCase):
     def test_force_cpu_flag_and_env(self):
@@ -406,6 +454,16 @@ class LauncherFlagTests(unittest.TestCase):
         text = out.getvalue()
         self.assertIn("GPU", text)
         self.assertIn("llama-cuda", text)
+
+        out = io.StringIO()
+        with redirect_stdout(out):
+            launcher._log_backend(
+                _Mgr(),
+                {"device": "gpu", "gpu_backend": "vulkan", "llama_exe": r"C:\x\llama-vulkan\llama-server.exe"},
+            )
+        text = out.getvalue()
+        self.assertIn("GPU(Vulkan)", text)
+        self.assertIn("llama-vulkan", text)
 
         _Mgr.last_gpu_error = "CUDA runtime missing"
         out = io.StringIO()

@@ -29,14 +29,11 @@ python run.py --force-cpu
 
 ## GPU 加速（默认）与 CPU 回退
 
-- **默认优先 GPU**：llama 可执行文件优先选 `llama-cuda\llama-server.exe`，即官方 b13753
-  Windows x64 **CUDA 13.5** 构建。
+- **默认优先 GPU（CUDA → Vulkan → CPU）**：优先尝试 `llama-cuda\llama-server.exe`（官方 b13753 Windows x64 **CUDA 13.5** 构建，需驱动支持 CUDA 13.x），其次尝试 `llama-vulkan\llama-server.exe`（官方 b13753 Windows x64 **Vulkan** 构建，约 30 MB，通吃 NVIDIA / AMD / Intel 显卡及较旧驱动）。
   CUDA 13.5 运行库（`cudart64_13.dll`、`cublas64_13.dll`、`cublasLt64_13.dll`）与
   `llama-server.exe`、`ggml-cuda.dll` 等同处 `llama-cuda\` 目录，无需安装系统级 CUDA。
-  - 来源：`https://github.com/ggml-org/llama.cpp/releases/download/b13753/llama-b13753-bin-win-cuda-13.5-x64.zip`
-    与 `https://github.com/ggml-org/llama.cpp/releases/download/b13753/cudart-llama-bin-win-cuda-13.5-x64.zip`，
-    均已按 GitHub Release 资产 SHA256 校验。
-  - 验证：`llama-cuda\llama-server.exe --list-devices` 应列出本机 CUDA 设备。
+  - 来源：`llama-b13753-bin-win-cuda-13.5-x64.zip`、`cudart-llama-bin-win-cuda-13.5-x64.zip` 与 `llama-b13753-bin-win-vulkan-x64.zip`，均按 GitHub Release 资产 SHA256 校验。
+  - 验证：`llama-cuda\llama-server.exe --list-devices` 应列出 CUDA 设备，`llama-vulkan\llama-server.exe --list-devices` 应列出硬件 Vulkan 设备。
 - **自动回退 CPU**：以下任一情况都会自动改用原有 `llama\llama-server.exe`（CPU，`-ngl 0`），服务仍可翻译：
   - `llama-cuda\` 目录缺失或 CUDA 版可执行文件无法启动（如缺少 CUDA 13.5 运行库）；
   - `llama-server.exe --list-devices` 失败或没有列出 CUDA 设备；

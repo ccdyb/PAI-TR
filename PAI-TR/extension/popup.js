@@ -381,6 +381,16 @@ function setControls() {
   connection.disabled = switching;
   switchBtn.textContent = switching ? '加载中' : '切换';
 }
+function deviceLabel(info) {
+  if (!info || !info.device) return '';
+  if (info.device === 'gpu') {
+    if (info.gpu_backend === 'vulkan') return 'GPU(Vulkan)';
+    if (info.gpu_backend === 'cuda') return 'GPU(CUDA)';
+    return 'GPU';
+  }
+  if (info.device === 'cpu') return 'CPU';
+  return '';
+}
 function showHealth(info) {
   health = info;
   connection.textContent = info ? '本机在线' : '离线 · 重连';
@@ -389,7 +399,14 @@ function showHealth(info) {
     for (const opt of modelEl.options) opt.disabled = !info.models?.includes(opt.value);
     modelEl.value = info.model;
     modelEl.title = info.model;
-    note('当前使用 ' + modelName(info.model) + '，仅在本机翻译。');
+    const dev = deviceLabel(info);
+    if (info.device === 'gpu') {
+      note('当前使用 ' + modelName(info.model) + ' · ' + dev + ' 加速，仅在本机翻译。');
+    } else if (info.device === 'cpu') {
+      note('当前使用 ' + modelName(info.model) + ' · CPU 模式（速度较慢；有显卡可重跑 Setup-PAI-TR.cmd 开启 GPU 加速）。');
+    } else {
+      note('当前使用 ' + modelName(info.model) + '，仅在本机翻译。');
+    }
   } else {
     modelEl.selectedIndex = -1;
     modelEl.title = '';

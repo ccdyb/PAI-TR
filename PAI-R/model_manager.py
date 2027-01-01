@@ -32,6 +32,13 @@ LLAMA_PROBE_TIMEOUT = 2.0
 GPU_BACKEND = "gpu"
 CPU_BACKEND = "cpu"
 BACKENDS = (GPU_BACKEND, CPU_BACKEND)
+CUDA_FLAVOR = "cuda"
+VULKAN_FLAVOR = "vulkan"
+_SOFTWARE_GPU_MARKERS = (
+    "llvmpipe",
+    "swiftshader",
+    "microsoft basic render driver",
+)
 # All model layers are offloaded on the GPU backend; llama.cpp clamps this to
 # the model's layer count (33/33 for Hy-MT 1.8B on the RTX 5060 Laptop GPU).
 GPU_OFFLOAD_LAYERS = 99
@@ -47,7 +54,7 @@ def parse_force_cpu_flag(value: str | None) -> bool:
     if value is None:
         return False
     text = str(value).strip().lower()
-    if text in ("", "0", "false", "no", "off", "gpu", "auto", "cuda"):
+    if text in ("", "0", "false", "no", "off", "gpu", "auto", "cuda", "vulkan"):
         return False
     if text in ("1", "true", "yes", "on", "cpu", "force-cpu", "force_cpu"):
         return True
@@ -119,7 +126,7 @@ def _file_size(path: str | None) -> int:
 
 
 def gpu_loaded_from_log(text: str) -> bool:
-    """True when a llama-server startup log shows the model ran on CUDA."""
+    """True when a llama-server startup log shows the model ran on CUDA or Vulkan."""
     device_line: bool | None = None
     offloaded = False
     for line in text.splitlines():
@@ -134,7 +141,7 @@ def gpu_loaded_from_log(text: str) -> bool:
                 and numbers[0] == numbers[1]
             ):
                 offloaded = True
-        if "using device CUDA" in line:
+        if "using device CUDA" in line or "using device Vulkan" in line:
             device_line = True
         elif "> no usable GPU" in line.lower():
             device_line = False
@@ -224,6 +231,7 @@ class ModelManager:
         command_builder=None,
         force_cpu: bool | None = None,
         gpu_llama_exe: str | None = None,
+        vulkan_llama_exe: str | None = None,
         cpu_llama_exe: str | None = None,
         gpu_probe_timeout: float | None = None,
     ):
@@ -238,10 +246,15 @@ class ModelManager:
         gpu_exe = os.path.abspath(
             gpu_llama_exe or os.path.join(base, "llama-cuda", "llama-server.exe")
         )
+        vulkan_exe = os.path.abspath(
+            vulkan_llama_exe
+            or os.path.join(base, "llama-vulkan", "llama-server.exe")
+        )
         cpu_exe = os.path.abspath(cpu_llama_exe) if cpu_llama_exe else fallback_exe
         self.base_dir = base
         self.llama_port = int(llama_port)
         self.gpu_llama_exe = gpu_exe
+        self.vulkan_llama_exe = vulkan_exe
         self.cpu_llama_exe = cpu_exe
         # Backwards compatible attribute: the CPU (fallback) executable.
         self.llama_exe = cpu_exe
@@ -276,24 +289,24 @@ class ModelManager:
         self.last_gpu_error: str | None = None
         # Actual backend of the running process: "gpu", "cpu" or None.
         self.active_backend: str | None = None
+        # Active GPU flavor when active_backend == "gpu": "cuda", "vulkan", or None.
+        self.active_gpu_backend: str | None = None
+        self._current_gpu_exe: str | None = None
         self._log_path: str | None = None
         self._uses_fake_spawner = False
-        # Injected for tests: () -> bool, False means "no usable CUDA device".
+        # Injected for tests: () -> bool, False means "no usable GPU device".
         self.gpu_check = self._probe_gpu_device
+        self.vulkan_check = self._probe_vulkan_device
 
     # ---- backend selection ------------------------------------------------
 
-    def _probe_gpu_device(self) -> bool:
-        """Run ``llama-server --list-devices`` and look for a CUDA device.
-
-        This only catches a clearly broken CUDA runtime early; the authoritative
-        check is the startup log of the actual GPU server process.
-        """
-        if not os.path.isfile(self.gpu_llama_exe):
+    def _probe_device_exe(self, exe: str, prefix: str) -> bool:
+        """Run ``llama-server --list-devices`` and look for a hardware GPU."""
+        if not os.path.isfile(exe):
             return False
         try:
             result = subprocess.run(
-                [self.gpu_llama_exe, "--list-devices"],
+                [exe, "--list-devices"],
                 cwd=self.base_dir,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
@@ -308,10 +321,33 @@ class ModelManager:
         output = (result.stdout or b"").decode("utf-8", errors="replace")
         if result.returncode != 0:
             return False
-        return any(
-            line.strip().startswith("CUDA") and ":" in line
-            for line in output.splitlines()
-        )
+        for line in output.splitlines():
+            stripped = line.strip()
+            if stripped.startswith(prefix) and ":" in stripped:
+                lower = stripped.lower()
+                if any(marker in lower for marker in _SOFTWARE_GPU_MARKERS):
+                    continue
+                return True
+        return False
+
+    def _probe_gpu_device(self) -> bool:
+        """Run ``llama-cuda\\llama-server --list-devices`` for a CUDA device."""
+        return self._probe_device_exe(self.gpu_llama_exe, "CUDA")
+
+    def _probe_vulkan_device(self) -> bool:
+        """Run ``llama-vulkan\\llama-server --list-devices`` for a Vulkan GPU."""
+        return self._probe_device_exe(self.vulkan_llama_exe, "Vulkan")
+
+    def _gpu_candidates(self) -> list[tuple[str, str]]:
+        """Available GPU builds in priority order: CUDA first, then Vulkan."""
+        candidates: list[tuple[str, str]] = []
+        if os.path.isfile(self.gpu_llama_exe):
+            candidates.append((CUDA_FLAVOR, self.gpu_llama_exe))
+        if os.path.isfile(self.vulkan_llama_exe) and os.path.normcase(
+            self.vulkan_llama_exe
+        ) != os.path.normcase(self.gpu_llama_exe):
+            candidates.append((VULKAN_FLAVOR, self.vulkan_llama_exe))
+        return candidates
 
     def backend_order(self) -> list[str]:
         """Return the backends to try in order for the next model start."""
@@ -320,7 +356,7 @@ class ModelManager:
             return [CPU_BACKEND]
         if self.force_cpu:
             return [CPU_BACKEND]
-        if not os.path.isfile(self.gpu_llama_exe):
+        if not self._gpu_candidates():
             return [CPU_BACKEND]
         if not os.path.isfile(self.cpu_llama_exe):
             # Without a CPU fallback the GPU path is still worth trying.
@@ -329,7 +365,7 @@ class ModelManager:
 
     def _llama_exe_for(self, backend: str) -> str:
         if backend == GPU_BACKEND:
-            return self.gpu_llama_exe
+            return self._current_gpu_exe or self.gpu_llama_exe
         return self.cpu_llama_exe
 
     def _active_exe_locked(self) -> str:
@@ -429,6 +465,8 @@ class ModelManager:
         self._proc = None
         self._running = False
         self.active_backend = None
+        self.active_gpu_backend = None
+        self._current_gpu_exe = None
         self._terminate_process(proc)
 
     def _llama_health_ok(self) -> bool:
@@ -644,11 +682,11 @@ class ModelManager:
     def _start_locked(self, model_path: str) -> None:
         """Start the model on the best available backend.
 
-        Order: GPU (CUDA llama-server with all layers offloaded) then the
-        existing CPU llama-server.  A forced CPU setting or a missing CUDA
-        build goes straight to CPU.  Any GPU failure (missing CUDA runtime,
-        no device, process exit, timeout, no offload in the log) is recorded
-        in ``last_gpu_error`` and the CPU path is tried.
+        Order: GPU (CUDA llama-server, then Vulkan llama-server, each with all
+        layers offloaded) then the existing CPU llama-server.  A forced CPU
+        setting or missing GPU builds go straight to CPU.  Any GPU failure is
+        recorded in ``last_gpu_error`` and the next candidate / CPU path is
+        tried.
         """
         self.last_gpu_error = None
         order = self.backend_order()
@@ -656,29 +694,62 @@ class ModelManager:
             raise ModelStartError("no llama backend is available", status=503)
         errors: list[tuple[str, ModelStartError]] = []
         for backend in order:
-            try:
-                if backend == GPU_BACKEND:
-                    if not self.gpu_check():
-                        raise ModelStartError(
-                            "CUDA llama-server reports no usable GPU device",
+            if backend == GPU_BACKEND:
+                gpu_errors: list[ModelStartError] = []
+                for flavor, exe in self._gpu_candidates():
+                    self._current_gpu_exe = exe
+                    try:
+                        check_fn = (
+                            self.gpu_check
+                            if flavor == CUDA_FLAVOR
+                            else self.vulkan_check
+                        )
+                        if not check_fn():
+                            label = "CUDA" if flavor == CUDA_FLAVOR else "Vulkan"
+                            raise ModelStartError(
+                                "%s llama-server reports no usable GPU device" % label,
+                                status=503,
+                                code="gpu_unavailable",
+                            )
+                        log_offset = self._start_backend_locked(
+                            model_path, GPU_BACKEND
+                        )
+                        try:
+                            self._verify_gpu_loaded_locked(log_offset)
+                        except ModelStartError:
+                            # The GPU process is up but does not offload layers;
+                            # stop it before trying the next backend.
+                            self._stop_current_locked()
+                            raise
+                        self.active_backend = GPU_BACKEND
+                        self.active_gpu_backend = flavor
+                        self.last_gpu_error = None
+                        return
+                    except ModelStartError as exc:
+                        gpu_errors.append(exc)
+                        self._current_gpu_exe = None
+                        continue
+                if gpu_errors:
+                    combined = (
+                        gpu_errors[0]
+                        if len(gpu_errors) == 1
+                        else ModelStartError(
+                            "; ".join(str(e) for e in gpu_errors),
                             status=503,
                             code="gpu_unavailable",
                         )
-                log_offset = self._start_backend_locked(model_path, backend)
-                if backend == GPU_BACKEND:
-                    try:
-                        self._verify_gpu_loaded_locked(log_offset)
-                    except ModelStartError:
-                        # The CUDA process is up but does not use the GPU;
-                        # stop it before trying the CPU backend.
-                        self._stop_current_locked()
-                        raise
+                    )
+                    errors.append((GPU_BACKEND, combined))
+                    self.last_gpu_error = str(combined)
+                continue
+            try:
+                self._current_gpu_exe = None
+                self._start_backend_locked(model_path, backend)
                 self.active_backend = backend
+                self.active_gpu_backend = None
                 return
             except ModelStartError as exc:
                 errors.append((backend, exc))
-                if backend == GPU_BACKEND:
-                    self.last_gpu_error = str(exc)
                 continue
         if len(errors) == 1:
             raise errors[0][1]
@@ -701,7 +772,7 @@ class ModelManager:
     def _health_locked(self) -> dict:
         self._ensure_active_locked()
         backend = self.active_backend or CPU_BACKEND
-        return {
+        payload = {
             "status": "ok",
             "backend": "real",
             "model": self.current_model,
@@ -710,6 +781,9 @@ class ModelManager:
             "device": backend,
             "llama_exe": self._active_exe_locked(),
         }
+        if backend == GPU_BACKEND and self.active_gpu_backend:
+            payload["gpu_backend"] = self.active_gpu_backend
+        return payload
 
     # ---- public lifecycle / API -----------------------------------------
 

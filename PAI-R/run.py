@@ -49,6 +49,7 @@ from server import AdapterServer
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LLAMA_EXE = os.path.join(BASE_DIR, "llama", "llama-server.exe")
 GPU_LLAMA_EXE = os.path.join(BASE_DIR, "llama-cuda", "llama-server.exe")
+VULKAN_LLAMA_EXE = os.path.join(BASE_DIR, "llama-vulkan", "llama-server.exe")
 MODELS_DIR = os.path.join(BASE_DIR, "models")
 SERVER_PY = os.path.join(BASE_DIR, "server.py")
 
@@ -193,9 +194,11 @@ def _resolve_force_cpu(args) -> bool:
         raise SystemExit("错误: 环境变量 %s 无效: %s" % (DEVICE_ENV, exc))
 
 
-def _backend_label(device) -> str:
+def _backend_label(device, gpu_backend=None) -> str:
     """Human readable GPU/CPU label for logs (``/health`` uses "gpu"/"cpu")."""
     if device == "gpu":
+        if gpu_backend == "vulkan":
+            return "GPU(Vulkan)"
         return "GPU(CUDA)"
     return "CPU"
 
@@ -203,18 +206,19 @@ def _backend_label(device) -> str:
 def _log_backend(manager, snapshot: dict) -> None:
     """Print which llama backend is actually in use and why."""
     device = snapshot.get("device")
+    gpu_backend = snapshot.get("gpu_backend")
     print(
         "llama后端: %s (device=%s, 强制CPU=%s), llama可执行文件: %s"
         % (
-            _backend_label(device),
+            _backend_label(device, gpu_backend),
             device,
             "是" if manager.force_cpu else "否",
             snapshot.get("llama_exe", ""),
         )
     )
     if device != "gpu" and not manager.force_cpu:
-        reason = manager.last_gpu_error or "CUDA 版 llama-server 不可用或缺少 CUDA 13.5 运行库"
-        print("GPU 未启用，原因: %s；已使用 CPU 回退。" % reason)
+        reason = manager.last_gpu_error or "未安装 GPU 加速包（llama-cuda / llama-vulkan）或本机无可用 GPU"
+        print("GPU 未启用，原因: %s；已使用 CPU 回退（有独立显卡可重新运行 Setup-PAI-TR.cmd 自动开启 GPU 加速）。" % reason)
     if getattr(manager, "_log_path", None):
         print("llama 日志: %s" % manager._log_path)
 
@@ -264,6 +268,7 @@ def _serve(args, requested) -> int:
         base_dir=BASE_DIR,
         llama_exe=LLAMA_EXE,
         gpu_llama_exe=GPU_LLAMA_EXE,
+        vulkan_llama_exe=VULKAN_LLAMA_EXE,
         cpu_llama_exe=LLAMA_EXE,
         models_dir=MODELS_DIR,
         force_cpu=bool(getattr(args, "force_cpu", False)),
@@ -296,7 +301,7 @@ def _serve(args, requested) -> int:
                 args.port,
                 args.llama_port,
                 snapshot["model"],
-                _backend_label(snapshot.get("device")),
+                _backend_label(snapshot.get("device"), snapshot.get("gpu_backend")),
                 snapshot.get("llama_exe", ""),
             )
         )
@@ -326,7 +331,7 @@ def _serve(args, requested) -> int:
                 ADAPTER_HOST,
                 args.port,
                 snapshot["model"],
-                _backend_label(snapshot.get("device")),
+                _backend_label(snapshot.get("device"), snapshot.get("gpu_backend")),
                 snapshot["revision"],
             )
         )

@@ -10,6 +10,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $LlamaDir = Join-Path $Root "PAI-R\llama"
 $LlamaCudaDir = Join-Path $Root "PAI-R\llama-cuda"
+$LlamaVulkanDir = Join-Path $Root "PAI-R\llama-vulkan"
 $ModelsDir = Join-Path $Root "PAI-R\models"
 $TempDir = Join-Path $Root ".setup-tmp"
 $ExtDir = Join-Path $Root "PAI-TR\extension"
@@ -24,12 +25,15 @@ $ModelFile = Join-Path $ModelsDir "Hy-MT3-1.8B-Q4_K_M.gguf"
 
 $CudaZipUrl = "https://github.com/ggml-org/llama.cpp/releases/download/b13753/llama-b13753-bin-win-cuda-13.5-x64.zip"
 $CudaRtZipUrl = "https://github.com/ggml-org/llama.cpp/releases/download/b13753/cudart-llama-bin-win-cuda-13.5-x64.zip"
+$VulkanZipUrl = "https://github.com/ggml-org/llama.cpp/releases/download/b13753/llama-b13753-bin-win-vulkan-x64.zip"
 
 $CudaZipSha = "564f1c511ed94d4443b422e3132364a8a01cd5cd2c7a437f2a514778b93d1e65"
 $CudaRtZipSha = "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba"
+$VulkanZipSha = "27706a54b72df61401f606d0976e6d74e10fa7e710245a6d5215e45c84d83de5"
 $CpuFiles = @('llama-server.exe', 'llama-server-impl.dll', 'llama.dll', 'llama-common.dll',
     'ggml.dll', 'ggml-base.dll', 'ggml-cpu-x64.dll', 'libomp.dll', 'mtmd.dll')
 $CudaFiles = $CpuFiles + @('ggml-cuda.dll', 'cublas64_13.dll', 'cublasLt64_13.dll', 'cudart64_13.dll')
+$VulkanFiles = $CpuFiles + @('ggml-vulkan.dll')
 
 function Write-Step([string]$Msg) {
     Write-Host ""
@@ -272,7 +276,120 @@ function Read-YesNo([string]$Prompt, [bool]$DefaultYes = $true) {
     }
 }
 
-Write-Host "PAI-TR v0.9.2-beta 一键部署向导" -ForegroundColor White
+function Find-NvidiaSmi {
+    $cmd = Get-Command nvidia-smi -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd -and $cmd.Source) { return $cmd.Source }
+    foreach ($cand in @(
+        $(if ($env:SystemRoot) { Join-Path $env:SystemRoot 'System32\nvidia-smi.exe' }),
+        $(if ($env:ProgramFiles) { Join-Path $env:ProgramFiles 'NVIDIA Corporation\NVSMI\nvidia-smi.exe' })
+    )) {
+        if ($cand -and (Test-Path -LiteralPath $cand -PathType Leaf)) { return $cand }
+    }
+    return $null
+}
+
+function Get-GpuEnvironment {
+    $ErrorActionPreference = 'Continue'
+    $hasNvidia = $false
+    $nvidiaName = ''
+    $driverVer = ''
+    $cudaVersion = ''
+    $cudaMajor = 0
+    $cudaMinor = 0
+
+    $nvsmi = Find-NvidiaSmi
+    if ($nvsmi) {
+        try {
+            $summary = (& $nvsmi 2>$null | Out-String)
+            if ($LASTEXITCODE -eq 0 -and $summary) {
+                $hasNvidia = $true
+                if ($summary -match 'Driver Version:\s*([0-9.]+)') { $driverVer = $Matches[1] }
+                if ($summary -match 'CUDA Version:\s*(\d+)\.(\d+)') {
+                    $cudaMajor = [int]$Matches[1]
+                    $cudaMinor = [int]$Matches[2]
+                    $cudaVersion = "$cudaMajor.$cudaMinor"
+                }
+                $qName = (& $nvsmi --query-gpu=name --format=csv,noheader 2>$null | Select-Object -First 1)
+                if ($LASTEXITCODE -eq 0 -and $qName) { $nvidiaName = $qName.ToString().Trim() }
+            }
+        } catch {}
+    }
+
+    $realGpus = New-Object System.Collections.Generic.List[string]
+    $seenGpu = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    if ($nvidiaName -and $seenGpu.Add($nvidiaName)) { $realGpus.Add($nvidiaName) }
+    $virtualPattern = '(?i)Microsoft Basic|Remote Display|Virtual|Parsec|OrayIdd|VMware|VirtualBox|QXL|Citrix|Hyper-V|Mirage Driver|RDPDD|GameViewer|IddSample'
+    try {
+        $controllers = $null
+        if (Get-Command Get-CimInstance -ErrorAction SilentlyContinue) {
+            $controllers = Get-CimInstance -ClassName Win32_VideoController -ErrorAction SilentlyContinue
+        } elseif (Get-Command Get-WmiObject -ErrorAction SilentlyContinue) {
+            $controllers = Get-WmiObject -Class Win32_VideoController -ErrorAction SilentlyContinue
+        }
+        foreach ($gpu in @($controllers)) {
+            $name = if ($gpu.Name) { $gpu.Name.ToString().Trim() } else { '' }
+            if (!$name -or $name -match $virtualPattern) { continue }
+            if ($name -match '(?i)NVIDIA') { $hasNvidia = $true }
+            if ($seenGpu.Add($name)) { $realGpus.Add($name) }
+        }
+    } catch {}
+
+    $hasVulkanDll = $false
+    if ($env:SystemRoot) {
+        $hasVulkanDll = Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\vulkan-1.dll') -PathType Leaf
+    }
+
+    $gpuLabel = if ($realGpus.Count -gt 0) { $realGpus -join ' / ' } else { '' }
+    $plan = 'none'
+    $reason = '未检测到可用的硬件显卡或 Vulkan 驱动，将使用 CPU 模式。'
+    if ($hasNvidia -and $cudaMajor -ge 13) {
+        $plan = if ($hasVulkanDll) { 'cuda-then-vulkan' } else { 'cuda' }
+        $reason = "检测到 NVIDIA 显卡（$gpuLabel），驱动 $driverVer 支持 CUDA $cudaVersion，自动选择 CUDA 13.5 GPU 加速。"
+    } elseif ($hasNvidia -and $hasVulkanDll) {
+        $plan = 'vulkan'
+        $verHint = if ($cudaVersion) { "驱动最高支持 CUDA $cudaVersion（低于 CUDA 13.x）" } else { "未获取到 CUDA 13.x 驱动信息" }
+        $reason = "检测到 NVIDIA 显卡（$gpuLabel），$verHint，自动选择轻量化 Vulkan GPU 加速（约 30 MB）。"
+    } elseif ($realGpus.Count -gt 0 -and $hasVulkanDll) {
+        $plan = 'vulkan'
+        $reason = "检测到显卡（$gpuLabel）与 Vulkan 驱动，自动选择 Vulkan GPU 加速（约 30 MB）。"
+    } elseif ($hasNvidia) {
+        $plan = 'none'
+        $reason = "检测到 NVIDIA 显卡（$gpuLabel），但驱动不支持 CUDA 13.x 且缺少 vulkan-1.dll；建议更新显卡驱动后重跑本脚本以开启 GPU 加速。"
+    }
+
+    return [pscustomobject]@{
+        HasNvidia    = $hasNvidia
+        GpuLabel     = $gpuLabel
+        DriverVer    = $driverVer
+        CudaVersion  = $cudaVersion
+        CudaMajor    = $cudaMajor
+        HasVulkanDll = $hasVulkanDll
+        Plan         = $plan
+        Reason       = $reason
+    }
+}
+
+function Test-GpuBackend([string]$ExePath, [string]$Prefix) {
+    $ErrorActionPreference = 'Continue'
+    if (!(Test-Path -LiteralPath $ExePath -PathType Leaf)) {
+        return [pscustomobject]@{ Ok = $false; DeviceName = '' }
+    }
+    try {
+        $raw = & $ExePath --list-devices 2>$null
+        if ($LASTEXITCODE -ne 0) { return [pscustomobject]@{ Ok = $false; DeviceName = '' } }
+        foreach ($line in @($raw)) {
+            $text = if ($null -ne $line) { $line.ToString().Trim() } else { '' }
+            if ($text -match "^$([regex]::Escape($Prefix))\d*:\s*(.+)$") {
+                $devName = $Matches[1].Trim()
+                if ($devName -match '(?i)llvmpipe|swiftshader|microsoft basic render driver') { continue }
+                return [pscustomobject]@{ Ok = $true; DeviceName = $devName }
+            }
+        }
+    } catch {}
+    return [pscustomobject]@{ Ok = $false; DeviceName = '' }
+}
+
+Write-Host "PAI-TR v0.9.3-beta 一键部署向导" -ForegroundColor White
 Write-Host "项目目录: $Root" -ForegroundColor Gray
 
 Write-Step "1/5 检查 Python 3.12"
@@ -336,26 +453,90 @@ try {
         Install-Engine $LlamaDir $CpuFiles @($cpuZip)
     }
 
-    Write-Step "3/5 检查 NVIDIA GPU 加速（可选）"
+    Write-Step "3/5 自动检测并配置 GPU 加速"
+    $ActiveAccel = "CPU"
     if ($SkipGpu) {
-        Write-Host "已按参数跳过 GPU 加速。" -ForegroundColor Gray
-    } elseif (Test-Engine $LlamaCudaDir $CudaFiles) {
-        Write-Host "已检测到 CUDA 加速包: $LlamaCudaDir" -ForegroundColor Green
-    } elseif (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-        $installCuda = if ($DryRun) { $true } else { Read-YesNo "是否现在下载 CUDA 13.5 加速包（约 657 MB）?" $true }
-        if ($installCuda) {
+        Write-Host "已按参数 -SkipGpu 跳过 GPU 加速，将使用 CPU 模式。" -ForegroundColor Gray
+        $ActiveAccel = "CPU（已按参数跳过 GPU）"
+    } else {
+        $gpuEnv = Get-GpuEnvironment
+        Write-Host $gpuEnv.Reason -ForegroundColor Gray
+
+        $cudaExe = Join-Path $LlamaCudaDir 'llama-server.exe'
+        $vulkanExe = Join-Path $LlamaVulkanDir 'llama-server.exe'
+        $gpuReady = $false
+
+        # Reuse an already-installed and verified CUDA engine when compatible.
+        if ((Test-Engine $LlamaCudaDir $CudaFiles) -and ($DryRun -or (Test-GpuBackend $cudaExe 'CUDA').Ok)) {
+            $probe = if ($DryRun) { [pscustomobject]@{ Ok = $true; DeviceName = $gpuEnv.GpuLabel } } else { Test-GpuBackend $cudaExe 'CUDA' }
+            Write-Host "已检测到可用的 CUDA GPU 加速: $LlamaCudaDir" -ForegroundColor Green
+            $ActiveAccel = if ($probe.DeviceName) { "GPU(CUDA · $($probe.DeviceName))" } else { "GPU(CUDA)" }
+            $gpuReady = $true
+        }
+
+        # Auto-install CUDA 13.5 for NVIDIA drivers supporting CUDA 13.x.
+        if (!$gpuReady -and $gpuEnv.Plan -in @('cuda-then-vulkan', 'cuda')) {
+            Write-Host "正在自动下载并配置 CUDA 13.5 GPU 加速包（约 626 MB）..." -ForegroundColor Cyan
             $cZip = Join-Path $TempDir "llama-cuda.zip"
             $rtZip = Join-Path $TempDir "cudart-cuda.zip"
             try {
                 Get-VerifiedFile $CudaZipUrl $cZip $CudaZipSha
                 Get-VerifiedFile $CudaRtZipUrl $rtZip $CudaRtZipSha
                 Install-Engine $LlamaCudaDir $CudaFiles @($cZip, $rtZip)
+                if ($DryRun) {
+                    $ActiveAccel = "GPU(CUDA · 预览)"
+                    $gpuReady = $true
+                } else {
+                    $probe = Test-GpuBackend $cudaExe 'CUDA'
+                    if ($probe.Ok) {
+                        Write-Host "CUDA GPU 加速校验通过: $($probe.DeviceName)" -ForegroundColor Green
+                        $ActiveAccel = "GPU(CUDA · $($probe.DeviceName))"
+                        $gpuReady = $true
+                    } else {
+                        Write-Warning "CUDA 13.5 加速包未识别到可用 CUDA 设备，将自动尝试轻量化 Vulkan GPU 加速。"
+                    }
+                }
             } catch {
-                Write-Warning "CUDA 安装失败，将使用 CPU 模式运行: $($_.Exception.Message)"
+                Write-Warning "CUDA 13.5 加速包安装失败（$($_.Exception.Message)），将自动尝试轻量化 Vulkan GPU 加速。"
             }
         }
-    } else {
-        Write-Host "未检测到 NVIDIA 显卡，默认使用 CPU 模式。" -ForegroundColor Gray
+
+        # Auto-install or reuse Vulkan (~30 MB) for AMD / Intel / CUDA <13 NVIDIA / CUDA fallback.
+        if (!$gpuReady -and $gpuEnv.Plan -in @('vulkan', 'cuda-then-vulkan')) {
+            if ((Test-Engine $LlamaVulkanDir $VulkanFiles) -and ($DryRun -or (Test-GpuBackend $vulkanExe 'Vulkan').Ok)) {
+                $probe = if ($DryRun) { [pscustomobject]@{ Ok = $true; DeviceName = $gpuEnv.GpuLabel } } else { Test-GpuBackend $vulkanExe 'Vulkan' }
+                Write-Host "已检测到可用的 Vulkan GPU 加速: $LlamaVulkanDir" -ForegroundColor Green
+                $ActiveAccel = if ($probe.DeviceName) { "GPU(Vulkan · $($probe.DeviceName))" } else { "GPU(Vulkan)" }
+                $gpuReady = $true
+            } else {
+                Write-Host "正在自动下载并配置 Vulkan GPU 加速包（约 30 MB，支持 NVIDIA / AMD / Intel 显卡）..." -ForegroundColor Cyan
+                $vkZip = Join-Path $TempDir "llama-vulkan.zip"
+                try {
+                    Get-VerifiedFile $VulkanZipUrl $vkZip $VulkanZipSha
+                    Install-Engine $LlamaVulkanDir $VulkanFiles @($vkZip)
+                    if ($DryRun) {
+                        $ActiveAccel = "GPU(Vulkan · 预览)"
+                        $gpuReady = $true
+                    } else {
+                        $probe = Test-GpuBackend $vulkanExe 'Vulkan'
+                        if ($probe.Ok) {
+                            Write-Host "Vulkan GPU 加速校验通过: $($probe.DeviceName)" -ForegroundColor Green
+                            $ActiveAccel = "GPU(Vulkan · $($probe.DeviceName))"
+                            $gpuReady = $true
+                        } else {
+                            Write-Warning "Vulkan 加速包未识别到硬件 GPU 设备，将自动回退 CPU 模式运行。"
+                        }
+                    }
+                } catch {
+                    Write-Warning "Vulkan GPU 加速包安装失败，将回退 CPU 模式运行: $($_.Exception.Message)"
+                }
+            }
+        }
+
+        if (!$gpuReady) {
+            Write-Host "当前将使用 CPU 模式运行。如本机有独立显卡，可更新显卡驱动后重新运行 Setup-PAI-TR.cmd。" -ForegroundColor Yellow
+            $ActiveAccel = "CPU"
+        }
     }
 
     Write-Step "4/5 准备默认翻译模型 (Hy-MT3 1.8B Q4_K_M, ~1.35 GB)"
@@ -391,6 +572,11 @@ try {
 }
 
 Write-Host "部署完成！接下来请在 Chrome 添加插件：" -ForegroundColor Green
+if ($ActiveAccel -like 'GPU*') {
+    Write-Host "已自动开启推理加速: $ActiveAccel" -ForegroundColor Green
+} else {
+    Write-Host "当前推理模式: $ActiveAccel" -ForegroundColor Yellow
+}
 Write-Host "1. 打开 Chrome 地址栏输入: chrome://extensions"
 Write-Host "2. 打开右上角「开发者模式」开关"
 Write-Host "3. 点「加载已解压的扩展程序」，选择目录："
