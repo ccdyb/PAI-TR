@@ -1,4 +1,4 @@
-# PAI-TR · 0.9.2-beta
+# PAI-TR · 0.9.3-beta
 
 Built after watching open-source translation tools and browser extensions turn into closed-source, subscription-gated products. PAI-TR is a **local-first, zero-subscription** bilingual translator for Windows and Chrome—designed for lower latency, stronger terminology accuracy, and multi-scenario reading across **academic papers, entertainment/live streams (YouTube, Twitch, CS2), and daily news or forums**.
 
@@ -52,9 +52,9 @@ Built after watching open-source translation tools and browser extensions turn i
 
 ## Windows quick start · 首次安装
 
-Windows x64 · Chrome。下载 [PAI-TR v0.9.2-beta 安装包（ZIP）](https://github.com/ccdyb/PAI-TR/releases/download/v0.9.2-beta/PAI-TR-v0.9.2-beta.zip)，右键选择“全部解压”，打开解压后的文件夹。首次安装需联网，CPU 引擎与默认模型共约 1.38 GB，NVIDIA 加速包另需约 657 MB。安装后可在本机离线翻译。
+Windows x64 · Chrome。下载 [PAI-TR v0.9.3-beta 安装包（ZIP）](https://github.com/ccdyb/PAI-TR/releases/download/v0.9.3-beta/PAI-TR-v0.9.3-beta.zip)，右键选择“全部解压”，打开解压后的文件夹。首次安装需联网，CPU 引擎与默认模型共约 1.38 GB；向导会自动识别本机显卡并配置 GPU 加速（支持 CUDA 13.x 驱动的 NVIDIA 显卡自动安装 CUDA 13.5 约 626 MB，其余 NVIDIA / AMD / Intel 显卡自动安装 Vulkan 约 30 MB）。安装后可在本机离线翻译。
 
-1. **双击 [Setup-PAI-TR.cmd](Setup-PAI-TR.cmd)**。若提示用 `winget` 安装 Python 3.12，安装后关闭窗口，再双击一次脚本。向导会下载引擎和默认模型并核对 SHA-256，也可选装 CUDA 和文本 PDF 支持。最后按回车启动服务，等窗口显示“就绪”并保持打开。
+1. **双击 [Setup-PAI-TR.cmd](Setup-PAI-TR.cmd)**。若提示用 `winget` 安装 Python 3.12，安装后关闭窗口，再双击一次脚本。向导会自动检测本机显卡并下载校验推理引擎、GPU 加速包和默认模型（SHA-256），也可选装文本 PDF 支持。最后按回车启动服务，等窗口显示“就绪”并保持打开。
 2. **在 Chrome 添加扩展**。打开 `chrome://extensions`，启用“开发者模式”，点击“加载已解压的扩展程序”。在文件夹窗口按 `Ctrl+L`，再按 `Ctrl+V` 粘贴向导复制的路径，回车后点“选择文件夹”。也可手动选择项目内含 `manifest.json` 的 `PAI-TR/extension` 文件夹。刷新英文或日文网页，点击右下角的 **TR**。
 
 以后双击 [Start-PAI-TR.cmd](Start-PAI-TR.cmd) 启动，用完双击 [Stop-PAI-TR.cmd](Stop-PAI-TR.cmd)。[本机状态](http://127.0.0.1:18761/health) 显示当前模型与运行设备（GPU / CPU）。更新已加载的扩展后，在扩展管理页点击“重新加载”，再刷新原网页。
@@ -89,7 +89,7 @@ PAI-TR/extension/manifest.json
 | 文本 PDF | 在项目根目录执行 `python -m pip install --target PAI-TR/documents/.packages -r PAI-TR/documents/requirements.txt`。扫描图像和画面内的硬字幕需要另行 OCR。 |
 | 已有字幕 | 在 YouTube、B 站或 Twitch 开启视频翻译，优先使用播放器可读的外语字幕。 |
 | 英日语音识别（实验性） | 执行 `python -m pip install transcribe-cpp==0.6.0`，按 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) 的说明获取对应 GGUF，放入 `PAI-R/models/asr/`。英语用 `parakeet-unified-en-0.6b-Q8_0.gguf`，日语用 `cohere-transcribe-2.0-nano-Q8_0.gguf`。默认 Vulkan，CPU 可设置 `PAI_R_ASR_BACKEND=cpu`。 |
-| NVIDIA GPU | 按 [PAI-R 运行说明](PAI-R/README.md) 将 b13753 CUDA 程序和运行库一起解压到 `PAI-R/llama-cuda/`。启动失败时自动回退 CPU。 |
+| GPU 加速（自动） | `Setup-PAI-TR.cmd` 会自动识别本机显卡：NVIDIA（CUDA 13.x 驱动）安装 `PAI-R/llama-cuda/`，其余 NVIDIA / AMD / Intel 显卡安装轻量 Vulkan 到 `PAI-R/llama-vulkan/`（约 30 MB）。启动时按 `CUDA → Vulkan → CPU` 自动回退，扩展弹窗可直接看到当前设备。 |
 | 切换翻译模型 | 将 [HY-MT1.5 1.8B](https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF) 的 `HY-MT1.5-1.8B-Q4_K_M.gguf` 放到 `PAI-R/models/`，再在扩展中切换。 |
 
 ## Privacy and limits · 隐私与限制
@@ -149,6 +149,7 @@ python -B -X utf8 PAI-TR/test_extension_asr.py
 497db552506fef476baed254a461ad7c5d2979d437202d23b1ab2cb7b0887d59  llama-b13753-bin-win-cpu-x64.zip
 564f1c511ed94d4443b422e3132364a8a01cd5cd2c7a437f2a514778b93d1e65  llama-b13753-bin-win-cuda-13.5-x64.zip
 c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba  cudart-llama-bin-win-cuda-13.5-x64.zip
+27706a54b72df61401f606d0976e6d74e10fa7e710245a6d5215e45c84d83de5  llama-b13753-bin-win-vulkan-x64.zip
 bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942  Hy-MT3-1.8B-Q4_K_M.gguf
 ~~~
 </details>

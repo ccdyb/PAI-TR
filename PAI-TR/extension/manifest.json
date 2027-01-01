@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "PAI-TR",
-  "version": "0.9.2",
-  "version_name": "0.9.2-beta",
+  "version": "0.9.3",
+  "version_name": "0.9.3-beta",
   "description": "本机英日网页双语对照、划词翻译、多语种字幕与歌词翻译，支持 YouTube 彩色分格字幕和英日语音识别。",
   "permissions": ["activeTab", "scripting", "storage", "tabCapture", "offscreen"],
   "host_permissions": ["http://127.0.0.1/*", "http://*/*", "https://*/*"],
