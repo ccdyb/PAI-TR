@@ -123,34 +123,202 @@ function Install-Engine([string]$Dir, [string[]]$Files, [string[]]$Archives) {
     }
 }
 
-function Get-PythonVersion {
-    # Windows PowerShell 5.1 can turn the Store alias's stderr into a terminating error.
+function Invoke-PythonProbe([string]$FilePath, [string[]]$Arguments) {
+    # Windows PowerShell 5.1 can turn a native command's stderr into a terminating error under EAP=Stop.
     $ErrorActionPreference = 'Continue'
-    if (Get-Command python -ErrorAction SilentlyContinue) {
-        $version = & python --version 2>$null
-        if ($LASTEXITCODE -eq 0) { return $version }
+    try {
+        $raw = & $FilePath @Arguments 2>$null
+        $exitCode = $LASTEXITCODE
+        $lines = @($raw | Where-Object { $null -ne $_ } | ForEach-Object { $_.ToString().Trim() } | Where-Object { $_ -ne '' })
+        return [pscustomobject]@{
+            ExitCode = $exitCode
+            Output   = ($lines -join "`n")
+            LastLine = if ($lines.Count -gt 0) { $lines[$lines.Count - 1] } else { '' }
+        }
+    } catch {
+        return [pscustomobject]@{
+            ExitCode = -1
+            Output   = ''
+            LastLine = ''
+        }
     }
 }
 
-Write-Host "PAI-TR v0.9.1-beta 一键部署向导" -ForegroundColor White
+function Find-Python312 {
+    $otherVersions = New-Object System.Collections.Generic.List[string]
+    $seenOther = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $sawStoreAlias = $false
+
+    $addOther = {
+        param([string]$Label)
+        if ($Label -and $seenOther.Add($Label)) { $otherVersions.Add($Label) }
+    }
+
+    # 1. Prefer py launcher with explicit -3.12 (avoids being shadowed by Python 3.14 or another default python)
+    $pyLaunchers = New-Object System.Collections.Generic.List[string]
+    $seenLaunchers = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($cmd in @(Get-Command py -CommandType Application -All -ErrorAction SilentlyContinue)) {
+        if ($cmd.Source -and $seenLaunchers.Add($cmd.Source)) { $pyLaunchers.Add($cmd.Source) }
+    }
+    foreach ($fallbackLauncher in @(
+        $(if ($env:LocalAppData) { Join-Path $env:LocalAppData 'Programs\Python\Launcher\py.exe' }),
+        $(if ($env:SystemRoot) { Join-Path $env:SystemRoot 'py.exe' })
+    )) {
+        if ($fallbackLauncher -and (Test-Path -LiteralPath $fallbackLauncher -PathType Leaf) -and $seenLaunchers.Add($fallbackLauncher)) {
+            $pyLaunchers.Add($fallbackLauncher)
+        }
+    }
+
+    foreach ($launcher in $pyLaunchers) {
+        $verProbe = Invoke-PythonProbe $launcher @('-3.12', '--version')
+        if ($verProbe.ExitCode -eq 0 -and $verProbe.Output -match '^Python 3\.12(\.|\s|$)') {
+            $exeProbe = Invoke-PythonProbe $launcher @('-3.12', '-S', '-c', 'import sys; print(sys.executable)')
+            if ($exeProbe.ExitCode -eq 0 -and $exeProbe.LastLine -and (Test-Path -LiteralPath $exeProbe.LastLine -PathType Leaf)) {
+                return [pscustomobject]@{
+                    Found         = $true
+                    Path          = $exeProbe.LastLine
+                    Version       = $verProbe.Output
+                    Source        = 'py -3.12'
+                    OtherVersions = @()
+                    SawStoreAlias = $sawStoreAlias
+                }
+            }
+        }
+    }
+
+    # 2. Next check python on PATH (verify 3.12 and skip WindowsApps Store placeholder alias)
+    foreach ($cmd in @(Get-Command python -CommandType Application -All -ErrorAction SilentlyContinue)) {
+        $cand = $cmd.Source
+        if (!$cand) { continue }
+        if ($cand -match '(?i)\\Microsoft\\WindowsApps\\python(\.exe)?$') {
+            $sawStoreAlias = $true
+            continue
+        }
+        $verProbe = Invoke-PythonProbe $cand @('--version')
+        if ($verProbe.ExitCode -eq 0 -and $verProbe.Output -match '^Python 3\.12(\.|\s|$)') {
+            $exeProbe = Invoke-PythonProbe $cand @('-S', '-c', 'import sys; print(sys.executable)')
+            $resolved = if ($exeProbe.ExitCode -eq 0 -and $exeProbe.LastLine -and (Test-Path -LiteralPath $exeProbe.LastLine -PathType Leaf)) {
+                $exeProbe.LastLine
+            } else {
+                $cand
+            }
+            return [pscustomobject]@{
+                Found         = $true
+                Path          = $resolved
+                Version       = $verProbe.Output
+                Source        = 'PATH'
+                OtherVersions = @()
+                SawStoreAlias = $sawStoreAlias
+            }
+        } elseif ($verProbe.ExitCode -eq 0 -and $verProbe.Output -match '^Python \d+\.\d+') {
+            & $addOther "$($verProbe.Output) ($cand)"
+        }
+    }
+
+    # 3. Fallback to common Python 3.12 installation paths (works even if PATH is not refreshed yet)
+    $seenCommon = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $commonPaths = @(
+        $(if ($env:LocalAppData) { Join-Path $env:LocalAppData 'Programs\Python\Python312\python.exe' }),
+        $(if ($env:ProgramFiles) { Join-Path $env:ProgramFiles 'Python312\python.exe' }),
+        'C:\Program Files\Python312\python.exe',
+        'C:\Python312\python.exe'
+    )
+    foreach ($cand in $commonPaths) {
+        if (!$cand -or !$seenCommon.Add($cand)) { continue }
+        if (!(Test-Path -LiteralPath $cand -PathType Leaf)) { continue }
+        $verProbe = Invoke-PythonProbe $cand @('--version')
+        if ($verProbe.ExitCode -eq 0 -and $verProbe.Output -match '^Python 3\.12(\.|\s|$)') {
+            return [pscustomobject]@{
+                Found         = $true
+                Path          = $cand
+                Version       = $verProbe.Output
+                Source        = 'common-path'
+                OtherVersions = @()
+                SawStoreAlias = $sawStoreAlias
+            }
+        } elseif ($verProbe.ExitCode -eq 0 -and $verProbe.Output -match '^Python \d+\.\d+') {
+            & $addOther "$($verProbe.Output) ($cand)"
+        }
+    }
+
+    # If no other version was seen on PATH, check default py launcher version for clearer diagnostics.
+    if ($otherVersions.Count -eq 0 -and $pyLaunchers.Count -gt 0) {
+        $defaultPy = Invoke-PythonProbe $pyLaunchers[0] @('--version')
+        if ($defaultPy.ExitCode -eq 0 -and $defaultPy.Output -match '^Python \d+\.\d+') {
+            & $addOther $defaultPy.Output
+        }
+    }
+
+    return [pscustomobject]@{
+        Found         = $false
+        Path          = ''
+        Version       = ''
+        Source        = ''
+        OtherVersions = @($otherVersions)
+        SawStoreAlias = $sawStoreAlias
+    }
+}
+
+function Read-YesNo([string]$Prompt, [bool]$DefaultYes = $true) {
+    $hint = if ($DefaultYes) { "[Y/n]（仅输入 y 或 n，直接回车默认 y）" } else { "[y/N]（仅输入 y 或 n，直接回车默认 n）" }
+    while ($true) {
+        $raw = Read-Host "$Prompt $hint"
+        if ($null -eq $raw) { return $DefaultYes }
+        $ans = $raw.Trim()
+        if ($ans -eq "") { return $DefaultYes }
+        if ($ans -match '^(?i)y(es)?$') { return $true }
+        if ($ans -match '^(?i)n(o)?$') { return $false }
+        Write-Host "输入无效：请仅输入 y 或 n 后回车。" -ForegroundColor Yellow
+    }
+}
+
+Write-Host "PAI-TR v0.9.2-beta 一键部署向导" -ForegroundColor White
 Write-Host "项目目录: $Root" -ForegroundColor Gray
 
 Write-Step "1/5 检查 Python 3.12"
-$pyVer = Get-PythonVersion
-if ($pyVer -match '^Python 3\.12\.') {
-    Write-Host "已检测到: $pyVer" -ForegroundColor Green
+$pyInfo = Find-Python312
+$PythonExe = $null
+if ($pyInfo.Found) {
+    $PythonExe = $pyInfo.Path
+    Write-Host "已检测到: $($pyInfo.Version) ($PythonExe)" -ForegroundColor Green
 } else {
-    Write-Host "未检测到 Python 3.12（当前: '$pyVer'）。" -ForegroundColor Yellow
+    if ($pyInfo.OtherVersions.Count -gt 0) {
+        $otherDesc = $pyInfo.OtherVersions -join '; '
+        Write-Host "未检测到 Python 3.12（已找到其他版本: $otherDesc，但需要 Python 3.12）。" -ForegroundColor Yellow
+    } elseif ($pyInfo.SawStoreAlias) {
+        Write-Host "未检测到 Python 3.12（仅发现 Windows 应用商店 python 占位别名，尚未安装可用的 Python）。" -ForegroundColor Yellow
+    } else {
+        Write-Host "未检测到 Python 3.12（未找到可用的 python 可执行文件）。" -ForegroundColor Yellow
+    }
+
     if (!$DryRun -and (Get-Command winget -ErrorAction SilentlyContinue)) {
-        $ans = Read-Host "是否使用 winget 自动安装 Python 3.12? [Y/n]"
-        if ($ans -eq "" -or $ans -match "^[Yy]") {
-            & winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements
-            if ($LASTEXITCODE -ne 0) { throw "winget 安装 Python 失败，退出码 $LASTEXITCODE。请手动安装 Python 3.12 后重试。" }
-            Write-Host "请关闭本窗口并重新双击 Setup-PAI-TR.cmd，继续安装。" -ForegroundColor Yellow
-            exit 0
+        if (Read-YesNo "是否使用 winget 自动安装 Python 3.12?" $true) {
+            Write-Host "正在通过 winget 源安装 Python 3.12 ..." -ForegroundColor Gray
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                & winget install --id Python.Python.3.12 -e -s winget --accept-package-agreements --accept-source-agreements
+                $wingetExit = $LASTEXITCODE
+            } finally {
+                $ErrorActionPreference = $prevEap
+            }
+            if ($wingetExit -eq 0) {
+                Write-Host "Python 3.12 安装完成。请关闭当前脚本窗口，并重新双击 Setup-PAI-TR.cmd 继续安装。" -ForegroundColor Yellow
+                exit 0
+            }
+            Write-Host ""
+            Write-Host "winget 自动安装 Python 3.12 失败（退出码: $wingetExit）。" -ForegroundColor Red
+            Write-Host "请尝试以下任一方式解决：" -ForegroundColor Yellow
+            Write-Host "  1. 关闭系统代理后，重新双击 Setup-PAI-TR.cmd 重试；" -ForegroundColor Yellow
+            Write-Host "  2. 或前往官网手动下载安装 Python 3.12（安装时务必勾选 Add python.exe to PATH）：" -ForegroundColor Yellow
+            Write-Host "     https://www.python.org/downloads/windows/" -ForegroundColor Cyan
+            Write-Host "安装完成后，请关闭当前窗口并重新双击 Setup-PAI-TR.cmd 继续安装。" -ForegroundColor Yellow
+            exit 1
         }
     }
-    Write-Host "请安装 Python 3.12 并勾选 Add python.exe to PATH，确认 python --version 显示 3.12 后重试。https://www.python.org/downloads/windows/" -ForegroundColor Yellow
+    Write-Host "请前往官网手动下载安装 Python 3.12（安装时务必勾选 Add python.exe to PATH）：" -ForegroundColor Yellow
+    Write-Host "  https://www.python.org/downloads/windows/" -ForegroundColor Cyan
+    Write-Host "安装完成后，请关闭当前窗口并重新双击 Setup-PAI-TR.cmd 继续安装。" -ForegroundColor Yellow
     if (!$DryRun) { exit 1 }
 }
 
@@ -174,8 +342,8 @@ try {
     } elseif (Test-Engine $LlamaCudaDir $CudaFiles) {
         Write-Host "已检测到 CUDA 加速包: $LlamaCudaDir" -ForegroundColor Green
     } elseif (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-        $ans = if ($DryRun) { "y" } else { Read-Host "是否现在下载 CUDA 13.5 加速包（约 657 MB）? [Y/n]" }
-        if ($ans -eq "" -or $ans -match "^[Yy]") {
+        $installCuda = if ($DryRun) { $true } else { Read-YesNo "是否现在下载 CUDA 13.5 加速包（约 657 MB）?" $true }
+        if ($installCuda) {
             $cZip = Join-Path $TempDir "llama-cuda.zip"
             $rtZip = Join-Path $TempDir "cudart-cuda.zip"
             try {
@@ -202,10 +370,16 @@ if ($DryRun) {
     return
 }
 if (!$SkipPdf) {
-    $ans = Read-Host "是否顺便安装文本 PDF 解析依赖? [y/N]"
-    if ($ans -match "^[Yy]") {
-        & python -m pip install --target (Join-Path $Root "PAI-TR\documents\.packages") -r (Join-Path $Root "PAI-TR\documents\requirements.txt")
-        if ($LASTEXITCODE -ne 0) { Write-Warning "PDF 依赖安装失败，可稍后重新安装。网页翻译仍可用。" }
+    if (Read-YesNo "是否顺便安装文本 PDF 解析依赖?" $false) {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & $PythonExe -m pip install --target (Join-Path $Root "PAI-TR\documents\.packages") -r (Join-Path $Root "PAI-TR\documents\requirements.txt")
+            $pipExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+        if ($pipExit -ne 0) { Write-Warning "PDF 依赖安装失败，可稍后重新安装。网页翻译仍可用。" }
     }
 }
 
@@ -223,7 +397,6 @@ Write-Host "3. 点「加载已解压的扩展程序」，选择目录："
 Write-Host "   $ExtDir $clipNote" -ForegroundColor Cyan
 Write-Host "4. 服务就绪后保持窗口打开，刷新网页点 TR。以后双击 Start-PAI-TR.cmd 启动。"
 
-$startNow = Read-Host "是否现在启动 PAI-TR 本地服务? [Y/n]"
-if ($startNow -eq "" -or $startNow -match "^[Yy]") {
+if (Read-YesNo "是否现在启动 PAI-TR 本地服务?" $true) {
     Start-Process -FilePath (Join-Path $Root "Start-PAI-TR.cmd") -WorkingDirectory $Root
 }
